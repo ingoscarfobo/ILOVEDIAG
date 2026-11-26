@@ -1,0 +1,2116 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Diagnóstico — AutoDiag</title>
+<style>
+:root {
+  --bg: #000000;
+  --surface: #111111;
+  --surface2: #0a0a0a;
+  --border: #222222;
+  --border-soft: #1a1a1a;
+  --text: #f5f5f5;
+  --muted: #888888;
+  --accent: #3b82f6;
+  --accent-h: #2563eb;
+  --ok: #22c55e;
+  --warn: #eab308;
+  --err: #ef4444;
+  --magenta: #ef4444;
+  --cyan: #3b82f6;
+  --cyan-dim: #2563eb;
+  --amber: #eab308;
+  --green: #22c55e;
+  --red: #ef4444;
+  --r: 12px;
+  --font-d: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-b: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-m: ui-monospace, "SF Mono", "Fira Code", monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-b);
+  font-size: 16px;
+  min-height: 100vh;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  line-height: 1.5;
+}
+.wrap {
+  position: relative;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 28px 18px 60px;
+}
+header.app-header {
+  text-align: center;
+  margin-bottom: 28px;
+}
+.logo {
+  font-family: var(--font-d);
+  font-weight: 700;
+  font-size: clamp(22px, 6vw, 28px);
+  letter-spacing: -0.02em;
+  color: var(--text);
+  line-height: 1.2;
+}
+.logo span { color: var(--accent); }
+.tagline {
+  font-size: 0.8125rem;
+  color: var(--muted);
+  margin-top: 6px;
+  letter-spacing: 0.02em;
+}
+.tagline .dot { color: var(--ok); }
+
+/* step indicator */
+.stepbar {
+  display: flex; align-items: center; justify-content: center;
+  gap: 6px; margin: 0 0 8px;
+}
+.step-seg {
+  flex: 1; max-width: 80px; height: 3px;
+  background: var(--border);
+  border-radius: 2px;
+  overflow: hidden;
+  position: relative;
+}
+.step-seg.done { background: var(--accent); }
+.step-seg.active { background: var(--accent); }
+.step-labels {
+  display: flex; justify-content: center; gap: 16px;
+  font-size: 0.6875rem; color: var(--muted);
+  letter-spacing: 0.04em; text-transform: uppercase;
+  margin-bottom: 20px; font-weight: 500;
+}
+.step-labels span.on { color: var(--accent); }
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 24px 20px;
+}
+.screen { display: none; }
+.screen.active { display: block; animation: fadein .3s ease; }
+@keyframes fadein { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+h2.screen-title {
+  font-size: 1.125rem; font-weight: 600;
+  color: var(--text); margin-bottom: 4px;
+  letter-spacing: -0.01em;
+}
+.screen-sub {
+  font-size: 0.875rem; color: var(--muted); margin-bottom: 20px;
+  line-height: 1.45;
+}
+
+/* form fields */
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+.field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.field label {
+  font-size: 0.6875rem; letter-spacing: 0.04em;
+  color: var(--muted); text-transform: uppercase; font-weight: 500;
+}
+.field input, .field select, .field textarea {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  color: var(--text);
+  font-family: inherit; font-size: 0.9375rem; font-weight: 500;
+  outline: none;
+  transition: border-color .15s;
+}
+.field input:focus, .field select:focus, .field textarea:focus {
+  border-color: var(--accent);
+}
+.field textarea { resize: vertical; min-height: 70px; font-family: var(--font-m); font-size: 0.875rem; }
+
+/* buttons */
+.btnrow { display: flex; gap: 10px; margin-top: 22px; flex-wrap: wrap; }
+button {
+  font-family: inherit; font-weight: 600; font-size: 0.9375rem;
+  border-radius: 10px; border: none; cursor: pointer;
+  padding: 13px 20px;
+  transition: background .15s, transform .1s, opacity .15s;
+}
+button:active { transform: scale(0.98); }
+.btn-primary {
+  background: var(--accent);
+  color: #fff;
+  flex: 1;
+}
+.btn-primary:hover { background: var(--accent-h); }
+.btn-ghost {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+.btn-magenta {
+  background: var(--err);
+  color: #fff;
+  flex: 1;
+}
+.btn-magenta:hover { background: #dc2626; }
+button:disabled { opacity: .4; cursor: not-allowed; }
+
+/* mode choice */
+.mode-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+.mode-card {
+  border: 1px solid var(--border);
+  border-radius: 10px; padding: 16px 14px;
+  cursor: pointer;
+  background: var(--surface2);
+  transition: border-color .15s, background .15s;
+  display: flex; align-items: flex-start; gap: 12px;
+  text-align: left;
+}
+.mode-card:hover { border-color: #333; }
+.mode-card.sel { border-color: var(--accent); background: rgba(59,130,246,.08); }
+.mode-icon { font-size: 22px; line-height: 1; flex-shrink: 0; margin-top: 2px; }
+.mode-name { font-size: 0.875rem; font-weight: 600; color: var(--text); letter-spacing: 0.02em; }
+.mode-desc { font-size: 0.8125rem; color: var(--muted); margin-top: 3px; line-height: 1.35; }
+
+/* free-text */
+#freeText {
+  width: 100%; min-height: 140px; font-family: inherit; font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.freetext-examples { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.char-count {
+  text-align: right; font-family: var(--font-m); font-size: 0.6875rem; color: var(--muted); margin-top: 4px;
+}
+.char-count.warn { color: var(--warn); }
+
+.detected-box {
+  margin-bottom: 16px; padding: 14px; border-radius: 10px;
+  background: var(--surface2); border: 1px solid var(--border);
+}
+.detected-title {
+  font-size: 0.6875rem; letter-spacing: 0.04em;
+  color: var(--accent); text-transform: uppercase; margin-bottom: 9px; font-weight: 500;
+}
+.detected-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.detected-chip {
+  font-size: 0.8125rem; padding: 4px 10px; border-radius: 20px;
+  background: rgba(59,130,246,.1); border: 1px solid rgba(59,130,246,.25); color: var(--text);
+}
+.detected-quote {
+  font-size: 0.8125rem; color: var(--muted);
+  margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border);
+  font-style: italic; line-height: 1.5;
+}
+
+/* obd */
+#obdCodes { text-transform: uppercase; }
+.obd-hint { font-size: 0.8125rem; color: var(--muted); margin-top: 6px; line-height: 1.4; }
+.obd-chip-examples { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.chip-eg {
+  font-family: var(--font-m); font-size: 0.75rem; padding: 4px 9px; border-radius: 20px;
+  border: 1px solid var(--border); color: var(--muted); cursor: pointer;
+}
+.chip-eg:hover { border-color: var(--accent); color: var(--accent); }
+
+/* photo */
+.photo-cat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 6px; }
+.photo-cat-card {
+  border: 1px solid var(--border); border-radius: 10px; padding: 14px 12px;
+  cursor: pointer; text-align: center; background: var(--surface2);
+  transition: border-color .15s;
+}
+.photo-cat-card:hover { border-color: #333; }
+.photo-cat-card.sel { border-color: var(--accent); background: rgba(59,130,246,.08); }
+.photo-cat-icon { font-size: 22px; margin-bottom: 6px; }
+.photo-cat-label { font-size: 0.875rem; font-weight: 600; color: var(--text); }
+.photo-sub { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+.upload-zone {
+  border: 1.5px dashed var(--border); border-radius: 10px;
+  padding: 22px 14px; text-align: center; cursor: pointer;
+  transition: border-color .15s; position: relative;
+}
+.upload-zone:hover { border-color: var(--accent); }
+.upload-zone input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.upload-icon { font-size: 24px; margin-bottom: 6px; }
+.upload-text { font-size: 0.875rem; color: var(--muted); }
+.upload-text b { color: var(--accent); }
+.photo-preview-wrap { display: flex; align-items: center; gap: 14px; margin-top: 14px; }
+.photo-preview {
+  width: 80px; height: 80px; object-fit: cover; border-radius: 10px;
+  border: 1px solid var(--border);
+}
+.photo-preview-info { font-family: var(--font-m); font-size: 0.75rem; color: var(--muted); }
+.photo-preview-info b { color: var(--ok); display: block; margin-bottom: 2px; }
+.icon-gallery { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.icon-card {
+  border: 1px solid var(--border); border-radius: 10px; padding: 12px 6px;
+  text-align: center; cursor: pointer; background: var(--surface2);
+  transition: border-color .15s;
+}
+.icon-card:hover { border-color: var(--accent); }
+.icon-glyph { font-size: 20px; margin-bottom: 4px; }
+.icon-label { font-size: 0.6875rem; color: var(--muted); line-height: 1.25; }
+.result-photo-thumb {
+  width: 100%; max-height: 160px; object-fit: cover; border-radius: 10px;
+  margin-bottom: 12px; border: 1px solid var(--border);
+}
+.advisory-box {
+  margin-bottom: 16px; padding: 14px; border-radius: 10px;
+  background: rgba(234,179,8,.08); border: 1px solid rgba(234,179,8,.25);
+}
+.advisory-box .advisory-title {
+  font-size: 0.6875rem; letter-spacing: 0.04em;
+  color: var(--warn); text-transform: uppercase; margin-bottom: 8px; font-weight: 500;
+}
+.advisory-box p { font-size: 0.875rem; line-height: 1.5; color: var(--text); }
+.color-swatch {
+  display: inline-block; width: 14px; height: 14px; border-radius: 3px;
+  vertical-align: middle; margin-right: 6px; border: 1px solid rgba(255,255,255,.2);
+}
+
+/* loading / scanning */
+.scan-wrap { text-align: center; padding: 36px 12px 28px; }
+.scan-label {
+  font-size: 0.9375rem; font-weight: 600; color: var(--text);
+  margin-bottom: 28px; letter-spacing: -0.01em;
+}
+.loader-ring {
+  width: 56px; height: 56px; margin: 0 auto 28px;
+  border: 3px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.85s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.loader-track {
+  width: 100%; max-width: 220px; height: 4px;
+  margin: 0 auto 12px;
+  background: var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.loader-fill {
+  height: 100%; width: 0%;
+  background: var(--accent);
+  border-radius: 4px;
+  transition: width 0.35s ease;
+}
+.loader-pct {
+  font-family: var(--font-m); font-size: 0.75rem; color: var(--muted);
+}
+.scan-log { display: none; }
+
+/* results */
+.summary-bar {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--border);
+  flex-wrap: wrap; gap: 8px;
+}
+.summary-veh { font-family: var(--font-m); font-size: 0.75rem; color: var(--muted); }
+.summary-veh b { color: var(--text); }
+.legend { display: flex; gap: 10px; font-size: 0.6875rem; font-family: var(--font-m); flex-wrap: wrap; }
+.legend span { display: flex; align-items: center; gap: 4px; color: var(--muted); }
+.led { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+
+.result-card {
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--sev-color, var(--accent));
+  border-radius: 10px; padding: 14px; margin-bottom: 12px;
+  background: var(--surface2);
+}
+.result-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 6px; }
+.result-rank { font-family: var(--font-m); font-size: 0.6875rem; color: var(--muted); }
+.result-title { font-size: 0.9375rem; font-weight: 600; color: var(--text); line-height: 1.3; margin-top: 2px; }
+.result-tags { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
+.tag {
+  font-family: var(--font-m); font-size: 0.625rem; padding: 3px 7px; border-radius: 20px;
+  border: 1px solid var(--border); color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em;
+}
+.tag.sev { border-color: var(--sev-color, var(--accent)); color: var(--sev-color, var(--accent)); }
+.confidence-wrap { margin: 10px 0 8px; }
+.confidence-label { display: flex; justify-content: space-between; font-family: var(--font-m); font-size: 0.6875rem; color: var(--muted); margin-bottom: 4px; }
+.confidence-track { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; }
+.confidence-fill { height: 100%; border-radius: 3px; background: var(--accent); }
+.result-action { font-size: 0.875rem; line-height: 1.5; color: var(--text); margin-top: 6px; }
+.result-action b { color: var(--accent); font-size: 0.6875rem; letter-spacing: 0.04em; display: block; margin-bottom: 3px; text-transform: uppercase; font-weight: 500; }
+.result-codes { margin-top: 8px; display: flex; gap: 5px; flex-wrap: wrap; }
+.code-chip {
+  font-family: var(--font-m); font-size: 0.6875rem; padding: 3px 7px; border-radius: 6px;
+  background: #3b0a0a; color: var(--err); border: 1px solid rgba(239,68,68,.3);
+}
+
+.no-match {
+  text-align: center; padding: 28px 10px; color: var(--muted); font-size: 0.9375rem; line-height: 1.6;
+}
+.disclaimer {
+  margin-top: 18px; padding: 14px; border-radius: 10px;
+  background: rgba(234,179,8,.08); border: 1px solid rgba(234,179,8,.2);
+  font-size: 0.8125rem; color: #e8d48b; line-height: 1.5;
+}
+.disclaimer b { color: var(--warn); }
+
+
+/* AI settings */
+.ai-settings {
+  margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border);
+}
+.ai-settings-title {
+  font-size: 0.6875rem; letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--muted); font-weight: 500; margin-bottom: 12px;
+}
+.engine-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.engine-chip {
+  font-size: 0.8125rem; padding: 7px 12px; border-radius: 20px;
+  border: 1px solid var(--border); color: var(--muted); cursor: pointer;
+  background: var(--surface2); font-weight: 500; transition: border-color .15s, color .15s, background .15s;
+}
+.engine-chip:hover { border-color: #333; }
+.engine-chip.sel { border-color: var(--accent); color: var(--accent); background: rgba(59,130,246,.1); }
+.ai-key-row { margin-bottom: 10px; }
+.ai-key-row label { display: flex; justify-content: space-between; align-items: center; }
+.ai-status {
+  font-family: var(--font-m); font-size: 0.6875rem; margin-top: 8px; color: var(--muted);
+}
+.ai-status.ok { color: var(--ok); }
+.ai-status.err { color: var(--err); }
+.ai-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 0.6875rem; padding: 3px 8px; border-radius: 6px;
+  background: rgba(59,130,246,.12); color: var(--accent); border: 1px solid rgba(59,130,246,.25);
+  font-family: var(--font-m); margin-left: 6px;
+}
+
+footer {
+  text-align: center; margin-top: 28px;
+  font-size: 0.6875rem; color: var(--muted);
+}
+
+@media (max-width: 480px) {
+  .field-row { grid-template-columns: 1fr; }
+  .photo-cat-grid { grid-template-columns: 1fr; }
+  .icon-gallery { grid-template-columns: repeat(3, 1fr); }
+  .panel { padding: 20px 16px; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="app-header">
+    <div class="logo">ILOVE<span>DIAG</span></div>
+    <div class="tagline">Diagnóstico OBD-II · Análisis de síntomas</div>
+  </header>
+
+  <div class="stepbar" id="stepbar">
+    <div class="step-seg" data-s="0"></div>
+    <div class="step-seg" data-s="1"></div>
+    <div class="step-seg" data-s="2"></div>
+    <div class="step-seg" data-s="3"></div>
+  </div>
+  <div class="step-labels" id="stepLabels">
+    <span data-s="0">Vehículo</span>
+    <span data-s="1">Modo</span>
+    <span data-s="2">Datos</span>
+    <span data-s="3">Reporte</span>
+  </div>
+
+  <div class="panel">
+
+    <!-- STEP 0: vehicle info -->
+    <div class="screen" id="screen0">
+      <h2 class="screen-title">Datos del vehículo</h2>
+      <p class="screen-sub">Opcional, pero mejora la precisión del diagnóstico. Puedes omitir este paso.</p>
+      <div class="field-row">
+        <div class="field"><label>Marca</label><input id="vMarca" type="text" placeholder="Ej. Peugeot"></div>
+        <div class="field"><label>Modelo</label><input id="vModelo" type="text" placeholder="Ej. Landtrek"></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Año</label><input id="vAnio" type="number" placeholder="Ej. 2023" min="1970" max="2027"></div>
+        <div class="field"><label>Kilometraje</label><input id="vKm" type="number" placeholder="Ej. 42000"></div>
+      </div>
+
+      <!-- Keys ocultas: siguen en localStorage y en estos inputs para el motor de IA -->
+      <div class="ai-settings" style="display:none;" aria-hidden="true">
+        <input id="geminiKey" type="password" autocomplete="off" spellcheck="false">
+        <input id="grokKey" type="password" autocomplete="off" spellcheck="false">
+        <div class="ai-status" id="aiStatus"></div>
+      </div>
+
+      <div class="btnrow">
+        <button class="btn-ghost" onclick="skipVehicle()">Omitir</button>
+        <button class="btn-primary" onclick="saveKeysAndGo()">Continuar →</button>
+      </div>
+    </div>
+
+    <!-- STEP 1: mode select -->
+    <div class="screen" id="screen1">
+      <h2 class="screen-title">Elige el modo de diagnóstico</h2>
+      <p class="screen-sub">Describe lo que notas, ingresa códigos OBD-II, o sube una foto de la anomalía.</p>
+      <div class="mode-grid">
+        <div class="mode-card" id="modeCardSym" onclick="selectMode('sym')">
+          <div class="mode-icon">🩺</div>
+          <div class="mode-name">POR SÍNTOMAS</div>
+          <div class="mode-desc">Describe con tus palabras lo que le sucede al vehículo.</div>
+        </div>
+        <div class="mode-card" id="modeCardObd" onclick="selectMode('obd')">
+          <div class="mode-icon">🔌</div>
+          <div class="mode-name">CÓDIGO OBD-II</div>
+          <div class="mode-desc">Ingresa uno o más códigos de falla (P0301, P0420, etc.).</div>
+        </div>
+        <div class="mode-card" id="modeCardFoto" onclick="selectMode('foto')">
+          <div class="mode-icon">📷</div>
+          <div class="mode-name">FOTO DE LA ANOMALÍA</div>
+          <div class="mode-desc">Sube una foto de una fuga, humo, corrosión o luz del tablero.</div>
+        </div>
+      </div>
+      <div class="btnrow">
+        <button class="btn-ghost" onclick="goToStep(0)">← Atrás</button>
+        <button class="btn-primary" id="toStep2Btn" disabled onclick="goToStep(2)">Continuar →</button>
+      </div>
+    </div>
+
+    <!-- STEP 2: symptoms OR obd -->
+    <div class="screen" id="screen2">
+      <div id="symBlock" style="display:none;">
+        <h2 class="screen-title">Cuéntanos qué le sucede al vehículo</h2>
+        <p class="screen-sub">Escribe con tus propias palabras: ruidos, luces encendidas, cuándo ocurre, olores, cómo se comporta al manejar. Entre más detalle des, más preciso será el análisis.</p>
+        <div class="field">
+          <textarea id="freeText" placeholder="Ej: El auto no arranca en las mañanas, y cuando por fin prende hace un ruido raro y se apaga solo. Además se está calentando más de lo normal en el tráfico..."></textarea>
+        </div>
+        <div class="char-count" id="charCount">0 caracteres</div>
+        <div class="freetext-examples">
+          <span class="chip-eg" onclick="fillExample()">✎ Usar ejemplo</span>
+        </div>
+      </div>
+      <div id="obdBlock" style="display:none;">
+        <h2 class="screen-title">Ingresa los códigos OBD-II</h2>
+        <p class="screen-sub">Sepáralos por coma o espacio. Ejemplo: P0301, P0171, P0420</p>
+        <div class="field">
+          <textarea id="obdCodes" placeholder="P0300, P0171..."></textarea>
+        </div>
+        <div class="obd-chip-examples">
+          <span class="chip-eg" onclick="fillObd('P0300')">P0300</span>
+          <span class="chip-eg" onclick="fillObd('P0420')">P0420</span>
+          <span class="chip-eg" onclick="fillObd('P0171')">P0171</span>
+          <span class="chip-eg" onclick="fillObd('P0700')">P0700</span>
+          <span class="chip-eg" onclick="fillObd('P0128')">P0128</span>
+        </div>
+        <p class="obd-hint">Formato estándar SAE J2012: letra (P/B/C/U) + 4 dígitos. Ej. P0301 = fallo de encendido cilindro 1.</p>
+      </div>
+      <div id="photoBlock" style="display:none;">
+        <h2 class="screen-title">Sube una foto de la anomalía</h2>
+        <p class="screen-sub">Sube una o más fotos y pulsa analizar. Gemini identifica la anomalía automáticamente.</p>
+
+        <div class="photo-sub" id="photoUploadSub" style="display:block;border-top:none;padding-top:0;margin-top:0;">
+          <div class="upload-zone" id="uploadZone">
+            <input type="file" accept="image/*" id="photoInput" multiple onchange="handlePhotoUpload(event)">
+            <div class="upload-icon">📤</div>
+            <div class="upload-text"><b>Toca para elegir de tu galería o tomar una foto</b><br>Puedes subir varias imágenes · buena iluminación y de cerca</div>
+          </div>
+          <div id="previewsList" style="display:none;margin-top:14px;"></div>
+          <div class="photo-preview-wrap" id="previewWrap" style="display:none;">
+            <img class="photo-preview" id="previewImg" alt="Vista previa">
+            <div class="photo-preview-info" id="previewInfo"></div>
+          </div>
+          <div class="btnrow">
+            <button class="btn-magenta" id="analyzePhotoBtn" disabled onclick="analyzePhoto()">🔎 Analizar imagen</button>
+          </div>
+        </div>
+
+
+      </div>
+      <div class="btnrow">
+        <button class="btn-ghost" onclick="goToStep(1)">← Atrás</button>
+        <button class="btn-primary" id="toAnalyzeBtn" onclick="startAnalysis()">Analizar →</button>
+      </div>
+    </div>
+
+    <!-- STEP 3a: scanning -->
+    <div class="screen" id="screenScan">
+      <div class="scan-wrap">
+        <div class="loader-ring" id="loaderRing"></div>
+        <div class="scan-label" id="scanLabel">Analizando…</div>
+        <div class="loader-track"><div class="loader-fill" id="loaderFill"></div></div>
+        <div class="loader-pct" id="loaderPct">0%</div>
+        <div class="scan-log" id="scanLog"></div>
+      </div>
+    </div>
+
+    <!-- STEP 3b: results -->
+    <div class="screen" id="screenResults">
+      <h2 class="screen-title">Reporte de diagnóstico</h2>
+      <div class="summary-bar">
+        <div class="summary-veh" id="summaryVeh"></div>
+        <div class="legend">
+          <span><i class="led" style="background:var(--green)"></i>Baja</span>
+          <span><i class="led" style="background:var(--amber)"></i>Media</span>
+          <span><i class="led" style="background:var(--red)"></i>Alta</span>
+          <span><i class="led" style="background:var(--magenta)"></i>Crítica</span>
+        </div>
+      </div>
+      <div id="detectedBox"></div>
+      <div id="resultsList"></div>
+      <div class="disclaimer"><b>⚠ Nota:</b> Este diagnóstico no reemplaza la inspección física de un técnico certificado. Ante advertencias de frenos, dirección o sobrecalentamiento, no continúes manejando el vehículo.</div>
+      <div class="btnrow">
+        <button class="btn-ghost" onclick="resetApp()">↺ Nuevo diagnóstico</button>
+        <button class="btn-magenta" onclick="downloadReport()">⬇ Descargar reporte</button>
+      </div>
+    </div>
+
+  </div>
+
+  <footer>Osc Technology</footer>
+</div>
+<canvas id="photoCanvas" style="display:none;"></canvas>
+
+<script>
+/* DATA SYMPTOMS */
+const SYSTEMS = {
+  motor:'Motor', transmision:'Transmisión', frenos:'Frenos', electrico:'Eléctrico',
+  refrigeracion:'Refrigeración', combustible:'Combustible', suspension:'Suspensión/Dirección', escape:'Escape'
+};
+
+const SYMPTOMS = [
+  {id:'s1',label:'El motor no arranca',sys:'motor'},
+  {id:'s2',label:'El motor arranca pero se apaga enseguida',sys:'motor'},
+  {id:'s3',label:'Tirones o falla al acelerar',sys:'motor'},
+  {id:'s4',label:'Ralentí inestable o irregular',sys:'motor'},
+  {id:'s5',label:'Pérdida de potencia notable',sys:'motor'},
+  {id:'s6',label:'Humo negro por el escape',sys:'motor'},
+  {id:'s7',label:'Humo blanco/azulado por el escape',sys:'motor'},
+  {id:'s8',label:'Consumo excesivo de combustible',sys:'motor'},
+  {id:'s9',label:'Ruido de golpeteo (cascabeleo) al acelerar',sys:'motor'},
+  {id:'s10',label:'Luz de Check Engine encendida',sys:'motor'},
+  {id:'s12',label:'Olor a combustible sin explicación',sys:'combustible'},
+  {id:'s13',label:'Cambios de marcha bruscos o con tirones',sys:'transmision'},
+  {id:'s14',label:'Retraso notable al cambiar de marcha',sys:'transmision'},
+  {id:'s15',label:'No engrana ninguna marcha',sys:'transmision'},
+  {id:'s16',label:'Se traba en una sola marcha (modo emergencia)',sys:'transmision'},
+  {id:'s17',label:'Advertencia de falla del sistema de bloqueo de cambios (shift lock)',sys:'transmision'},
+  {id:'s18',label:'Ruido o vibración al cambiar de marcha',sys:'transmision'},
+  {id:'s19',label:'Fuga de líquido rojo/marrón bajo el vehículo',sys:'transmision'},
+  {id:'s20',label:'La palanca no sale de la posición Park (P)',sys:'transmision'},
+  {id:'s21',label:'Chirrido al frenar',sys:'frenos'},
+  {id:'s22',label:'Vibración en el pedal o volante al frenar',sys:'frenos'},
+  {id:'s23',label:'El pedal de freno se siente esponjoso',sys:'frenos'},
+  {id:'s24',label:'El vehículo se va hacia un lado al frenar',sys:'frenos'},
+  {id:'s25',label:'Luz de ABS encendida',sys:'frenos'},
+  {id:'s26',label:'La batería se descarga rápidamente',sys:'electrico'},
+  {id:'s27',label:'Luces del tablero parpadean',sys:'electrico'},
+  {id:'s28',label:'Dificultad para arrancar en frío',sys:'electrico'},
+  {id:'s29',label:'Ruido del alternador o luz de batería encendida en marcha',sys:'electrico'},
+  {id:'s30',label:'El motor se sobrecalienta',sys:'refrigeracion'},
+  {id:'s31',label:'Fuga de refrigerante (líquido verde/naranja)',sys:'refrigeracion'},
+  {id:'s32',label:'El ventilador del radiador no enciende',sys:'refrigeracion'},
+  {id:'s33',label:'La calefacción no calienta',sys:'refrigeracion'},
+  {id:'s34',label:'Dificultad para arrancar (no relacionada a la batería)',sys:'combustible'},
+  {id:'s35',label:'Tirones al acelerar a alta velocidad',sys:'combustible'},
+  {id:'s36',label:'Ruido metálico al pasar baches',sys:'suspension'},
+  {id:'s37',label:'El volante vibra a cierta velocidad',sys:'suspension'},
+  {id:'s38',label:'Dirección dura o pesada',sys:'suspension'},
+  {id:'s39',label:'Desgaste irregular de las llantas',sys:'suspension'},
+  {id:'s40',label:'Ruido fuerte tipo rugido en el escape',sys:'escape'},
+  {id:'s41',label:'Olor a huevo podrido en el escape',sys:'escape'},
+  {id:'s42',label:'Fuga de aceite de motor (mancha oscura/café)',sys:'motor'},
+  {id:'s43',label:'Luz de presión de aceite encendida',sys:'motor'},
+];
+
+/* Data Frases y variantes coloquiales que se buscan dentro del texto normalizado del usuario */
+const SYMPTOM_KEYWORDS = {
+  s1:['no arranca','no enciende el motor','no prende el carro','no prende el auto','no quiere arrancar','no arranca el carro','no arranca el auto','no gira el motor','no enciende el carro','no enciende el auto','no prende'],
+  s2:['arranca y se apaga','enciende y se apaga','se apaga enseguida','se ahoga al arrancar','arranca pero se muere','se apaga solo al encender','prende y se apaga','se apaga solo','se me apaga solo','se apaga de repente','se apaga en el semaforo','se apaga a veces'],
+  s3:['tirones al acelerar','falla al acelerar','se sacude al acelerar','pierde fuerza al acelerar','tartamudea','jaloneos','se entrecorta','se corta al acelerar'],
+  s4:['ralenti inestable','ralenti irregular','en neutral se mueve mucho','vibra en ralenti','revoluciones inestables','se le suben y bajan las revoluciones','en neutro vibra'],
+  s5:['perdida de potencia','sin fuerza','no tiene fuerza','le falta potencia','no acelera bien','se siente lento','esta muy lento'],
+  s6:['humo negro'],
+  s7:['humo blanco','humo azul','humo azulado'],
+  s8:['consume mucha gasolina','gasta mucha gasolina','alto consumo de combustible','se toma mucha gasolina','consumo excesivo','gasta mucha nafta'],
+  s9:['golpeteo','cascabeleo','ruido metalico al acelerar','pistoneo','se escucha un golpeteo','suena como cascabel'],
+  s10:['check engine','luz de motor','testigo de motor','se prendio la luz del motor','foco de check engine','luz del check'],
+  s12:['huele a gasolina','olor a gasolina','huele a combustible'],
+  s13:['cambios bruscos','tirones al cambiar','patina la transmision','cambia con jalones','cambios duros','cambia brusco'],
+  s14:['tarda en cambiar','retraso al cambiar','se demora en meter la marcha','se tarda en engranar','se tarda en cambiar'],
+  s15:['no engrana','no mete ninguna marcha','no entra en ninguna marcha','no agarra ninguna marcha','no mete marcha'],
+  s16:['se queda en una sola marcha','modo emergencia','no sube de marcha','se traba en una marcha','modo limitado','solo agarra una velocidad'],
+  s17:['shift lock','bloqueo de cambios','falla del sistema de bloqueo','no puedo sacar la palanca','shift lock system failure'],
+  s18:['ruido al cambiar','vibra al cambiar de marcha','golpe al cambiar'],
+  s19:['fuga roja','liquido rojo debajo','fuga de aceite de transmision','mancha roja','fuga marron','gotea liquido rojo'],
+  s20:['no sale de park','no sale de parking','la palanca no se mueve','atascada en park','trabada en p','no puedo sacar de park'],
+  s21:['chilla al frenar','chirrido al frenar','rechina al frenar','rechinan los frenos'],
+  s22:['vibra el volante al frenar','vibra el pedal','tiembla al frenar'],
+  s23:['pedal esponjoso','pedal blando','el freno se hunde','pedal se va al fondo','el pedal se va hasta el fondo'],
+  s24:['se jala hacia un lado al frenar','se va de lado al frenar','jalonea al frenar','se va para un lado frenando'],
+  s25:['luz de abs','testigo abs','se prendio el abs'],
+  s26:['la bateria se descarga','se queda sin bateria','la bateria se agota rapido','se le baja la bateria','se descarga la bateria'],
+  s27:['luces parpadean','tablero parpadea','se apagan las luces del tablero','parpadean las luces'],
+  s28:['cuesta arrancar en frio','no arranca en las mananas','dificil arrancar en frio','en frio no prende'],
+  s29:['luz de bateria encendida','ruido del alternador','se prende la luz de bateria manejando'],
+  s30:['se sobrecalienta','se calienta mucho el motor','la temperatura sube','se pasa de temperatura','marca alta temperatura','se calienta el carro','calentando mas de lo normal','se calienta mas de lo normal','esta calentando mas','sube la temperatura','se recalienta','calienta mas de lo normal'],
+  s31:['fuga de refrigerante','fuga verde','fuga anticongelante','mancha verde debajo','gotea liquido verde'],
+  s32:['el ventilador no enciende','el ventilador no prende','el electro no funciona','el electroventilador no prende'],
+  s33:['la calefaccion no calienta','no sale aire caliente','la calefaccion no funciona'],
+  s34:['cuesta arrancar','le cuesta prender','tarda en arrancar'],
+  s35:['tirones a alta velocidad','falla en carretera acelerando','pierde fuerza en carretera'],
+  s36:['ruido al pasar baches','se escucha un golpe en los baches','ruido en topes','ruido al pasar topes'],
+  s37:['el volante vibra','se mueve el volante en carretera','vibra manejando','vibra a cierta velocidad'],
+  s38:['direccion dura','cuesta girar el volante','direccion pesada','el volante esta duro'],
+  s39:['llantas desgastadas de forma rara','se desgastan raro las llantas','llantas gastadas de un lado','desgaste irregular'],
+  s40:['ruido fuerte en el escape','suena como rugido','se escucha muy fuerte el mofle','ruge el escape','suena muy fuerte el escape'],
+  s41:['huele a huevo podrido','olor a azufre','huele a azufre'],
+  s42:['fuga de aceite','mancha de aceite','gotea aceite','fuga de aceite de motor','mancha cafe de aceite','chorrea aceite','se le sale aceite'],
+  s43:['luz de presion de aceite','testigo de aceite','se prendio el aceite','luz de aceite encendida','icono de aceite prendido','foco de aceite encendido'],
+};
+// también se agrega la etiqueta original de cada síntoma como palabra clave adicional
+SYMPTOMS.forEach(s=>{
+  if(!SYMPTOM_KEYWORDS[s.id]) SYMPTOM_KEYWORDS[s.id]=[];
+  SYMPTOM_KEYWORDS[s.id].push(s.label);
+});
+
+function normalizeText(str){
+  return str.toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g,'') // quita acentos
+    .replace(/[^a-z0-9\s]/g,' ')
+    .replace(/\s+/g,' ')
+    .trim();
+}
+// palabras muy comunes que no aportan especificidad al comparar frases
+const STOPWORDS = new Set(['para','como','este','esta','esto','pero','entonces','cuando','donde',
+  'porque','tiene','hace','muy','mas','solo','sola','todo','toda','desde','hasta','sobre','entre',
+  'cada','otro','otra','tambien','estan','estoy','estas','ando','anda']);
+// prefijo corto para tolerar variaciones de conjugación (calienta/calentando, mucha/muchísima, etc.)
+function stemPrefix(w){ return w.length>=4 ? w.slice(0,4) : w; }
+
+function extractSymptomsFromText(text){
+  const norm = normalizeText(text);
+  const rawWords = norm.split(' ').filter(Boolean);
+  const textWordSet = new Set(rawWords);
+  const textStemSet = new Set(rawWords.map(stemPrefix));
+  const matched = new Set();
+  Object.keys(SYMPTOM_KEYWORDS).forEach(symId=>{
+    const kws = SYMPTOM_KEYWORDS[symId];
+    for(let i=0;i<kws.length;i++){
+      const kwNorm = normalizeText(kws[i]);
+      // 1) coincidencia exacta de la frase completa
+      if(norm.includes(kwNorm)){ matched.add(symId); break; }
+      // 2) respaldo: todas las palabras significativas de la frase aparecen en el texto
+      //    (en cualquier orden, tolerando conjugaciones distintas vía prefijo)
+      const sigWords = kwNorm.split(' ').filter(w=>w.length>3 && !STOPWORDS.has(w));
+      if(sigWords.length>=2 && sigWords.every(w=> textWordSet.has(w) || textStemSet.has(stemPrefix(w)))){
+        matched.add(symId); break;
+      }
+    }
+  });
+  return matched;
+}
+
+/* DATA CAUSES */
+const CAUSES = {
+  bateria_baja:{label:'Batería descargada o en mal estado',sys:'electrico',sev:'baja',diy:true,cost:'$',
+    w:{s1:2,s26:3,s27:2,s28:3},
+    action:'Mide el voltaje en reposo (debe rondar 12.6V) y realiza una prueba de carga. Si tiene más de 3-4 años, considera reemplazarla.'},
+  alternador_fallando:{label:'Alternador fallando o correa floja',sys:'electrico',sev:'media',diy:false,cost:'$$',
+    w:{s26:2,s27:3,s29:3,s28:1},
+    action:'Con el motor encendido el voltaje debe rondar 13.8–14.4V. Un valor bajo apunta a alternador o correa floja.'},
+  motor_arranque_fallo:{label:'Motor de arranque defectuoso',sys:'electrico',sev:'media',diy:false,cost:'$$',
+    w:{s1:3},
+    action:'Si escuchas un clic pero el motor no gira, revisa el motor de arranque, el solenoide y sus conexiones.'},
+  bujias_desgastadas:{label:'Bujías desgastadas',sys:'motor',sev:'baja',diy:true,cost:'$',
+    w:{s2:1,s3:2,s4:2,s8:2,s9:1,s10:1},obd:['P0300','P0301','P0302','P0303','P0304'],
+    action:'Inspecciona y reemplaza las bujías según el intervalo del fabricante; el desgaste causa fallos de encendido.'},
+  bobinas_encendido:{label:'Bobina(s) de encendido defectuosa(s)',sys:'motor',sev:'media',diy:true,cost:'$$',
+    w:{s3:3,s10:2,s9:1},obd:['P0301','P0302','P0303','P0304'],
+    action:'Prueba las bobinas individualmente; una bobina en mal estado provoca fallos en un cilindro específico.'},
+  filtro_aire_sucio:{label:'Filtro de aire obstruido',sys:'motor',sev:'baja',diy:true,cost:'$',
+    w:{s5:2,s6:2,s8:2},
+    action:'Revisa y reemplaza el filtro de aire; uno saturado enriquece la mezcla y reduce potencia.'},
+  sensor_maf:{label:'Sensor de flujo de masa de aire (MAF) sucio o dañado',sys:'motor',sev:'media',diy:true,cost:'$$',
+    w:{s4:2,s5:2,s8:1,s10:2},obd:['P0100','P0101','P0102','P0103'],
+    action:'Limpia con producto específico o reemplaza el sensor MAF; altera la mezcla aire-combustible si falla.'},
+  sensor_o2:{label:'Sensor de oxígeno defectuoso',sys:'motor',sev:'media',diy:true,cost:'$$',
+    w:{s6:2,s8:3,s10:2},obd:['P0130','P0133','P0135','P0141'],
+    action:'Reemplaza el/los sensores de oxígeno; afectan directamente el consumo y las emisiones.'},
+  mezcla_pobre:{label:'Fuga de vacío / mezcla demasiado pobre',sys:'motor',sev:'media',diy:false,cost:'$$',
+    w:{s3:2,s4:2,s5:1},obd:['P0171','P0174'],
+    action:'Busca fugas de vacío en mangueras y empaques del múltiple de admisión; entra aire no medido y empobrece la mezcla.'},
+  catalizador_danado:{label:'Convertidor catalítico dañado u obstruido',sys:'escape',sev:'media',diy:false,cost:'$$$',
+    w:{s5:2,s10:2,s40:1},obd:['P0420','P0430'],
+    action:'Requiere revisión con analizador de gases; puede necesitar reemplazo del catalizador.'},
+  termostato_fallo:{label:'Termostato en mal estado',sys:'refrigeracion',sev:'media',diy:true,cost:'$',
+    w:{s30:2,s33:2,s10:1},obd:['P0128'],
+    action:'Si se queda abierto o cerrado afecta la temperatura de operación; es una reparación económica y frecuente.'},
+  bomba_agua_fallo:{label:'Bomba de agua fallando',sys:'refrigeracion',sev:'alta',diy:false,cost:'$$$',
+    w:{s30:3,s31:2,s9:1},
+    action:'Revisa por fugas o ruido de rodamiento en la bomba de agua; su falla causa sobrecalentamiento severo.'},
+  fuga_refrigerante:{label:'Fuga en el sistema de refrigeración',sys:'refrigeracion',sev:'alta',diy:false,cost:'$$',
+    w:{s31:3,s30:2},
+    action:'Localiza la fuga (radiador, mangueras o empaque) y repárala antes de que el motor se sobrecaliente.'},
+  ventilador_radiador:{label:'Falla del ventilador del radiador',sys:'refrigeracion',sev:'media',diy:true,cost:'$$',
+    w:{s30:2,s32:3},
+    action:'Revisa el motor del ventilador, el relé y el sensor de temperatura del refrigerante.'},
+  junta_culata:{label:'Empaque de culata dañado',sys:'motor',sev:'critica',diy:false,cost:'$$$$',
+    w:{s7:3,s30:2,s31:1},
+    action:'Humo blanco constante junto con sobrecalentamiento sugiere daño en el empaque de culata. Diagnóstico profesional urgente.'},
+  bomba_combustible:{label:'Bomba de combustible débil o dañada',sys:'combustible',sev:'alta',diy:false,cost:'$$$',
+    w:{s1:2,s34:3,s5:2},obd:['P0087','P0230'],
+    action:'Verifica la presión de combustible; una presión baja impide el arranque o causa pérdida de potencia.'},
+  filtro_combustible:{label:'Filtro de combustible obstruido',sys:'combustible',sev:'media',diy:true,cost:'$',
+    w:{s5:2,s35:3,s34:1},
+    action:'Reemplaza el filtro de combustible; uno tapado restringe el flujo a altas revoluciones.'},
+  inyectores_sucios:{label:'Inyectores sucios o con fugas',sys:'combustible',sev:'media',diy:true,cost:'$$',
+    w:{s3:2,s4:1,s8:2,s35:2},
+    action:'Limpia o prueba los inyectores; su obstrucción causa mezcla irregular y fallos de encendido.'},
+  sensor_ckp:{label:'Sensor de posición del cigüeñal (CKP) defectuoso',sys:'motor',sev:'alta',diy:false,cost:'$$',
+    w:{s1:2,s2:3,s3:1},obd:['P0335','P0336'],
+    action:'Puede impedir el arranque o provocar apagones intermitentes; requiere diagnóstico con escáner.'},
+  sensor_cmp:{label:'Sensor de árbol de levas (CMP) defectuoso',sys:'motor',sev:'media',diy:false,cost:'$$',
+    w:{s3:2,s5:1,s10:1},obd:['P0340','P0341'],
+    action:'Afecta la sincronización del encendido; revisa el sensor y su cableado.'},
+  correa_distribucion:{label:'Desgaste de correa/cadena de distribución',sys:'motor',sev:'critica',diy:false,cost:'$$$$',
+    w:{s1:2,s9:2,s3:2},
+    action:'Verifica el estado según el kilometraje del fabricante; su falla puede causar daño severo al motor.'},
+  pastillas_freno:{label:'Pastillas de freno desgastadas',sys:'frenos',sev:'media',diy:true,cost:'$',
+    w:{s21:3,s22:1,s23:1},
+    action:'Inspecciona y reemplaza las pastillas; el chirrido suele indicar desgaste al límite del indicador.'},
+  discos_freno:{label:'Discos de freno alabeados',sys:'frenos',sev:'media',diy:true,cost:'$$',
+    w:{s22:3,s24:1},
+    action:'Rectifica o reemplaza los discos si presentan vibración notoria al frenar.'},
+  fuga_liquido_frenos:{label:'Fuga o aire en el sistema hidráulico de frenos',sys:'frenos',sev:'critica',diy:false,cost:'$$',
+    w:{s23:3,s24:1},
+    action:'Un pedal esponjoso es un tema de seguridad: revisa de inmediato antes de seguir manejando.'},
+  sensor_abs:{label:'Sensor de velocidad de rueda (ABS) sucio o dañado',sys:'frenos',sev:'media',diy:false,cost:'$$',
+    w:{s25:3},obd:['C0035','C0040'],
+    action:'Revisa los sensores de velocidad de rueda; la suciedad o daño en el anillo tone activa la luz ABS.'},
+  amortiguadores:{label:'Amortiguadores o bujes desgastados',sys:'suspension',sev:'baja',diy:false,cost:'$$',
+    w:{s36:2,s37:1,s39:2},
+    action:'Inspecciona amortiguadores y bujes de suspensión; el desgaste causa ruidos y manejo inestable.'},
+  alineacion_balanceo:{label:'Desalineación o desbalanceo de llantas',sys:'suspension',sev:'baja',diy:true,cost:'$',
+    w:{s37:3,s39:3,s38:1},
+    action:'Realiza alineación y balanceo; resuelve vibraciones en el volante y desgaste irregular.'},
+  bomba_direccion:{label:'Falla en la bomba de dirección asistida',sys:'suspension',sev:'media',diy:false,cost:'$$',
+    w:{s38:3},
+    action:'Revisa el nivel de líquido de dirección asistida y el estado de la bomba o banda.'},
+  solenoides_transmision:{label:'Solenoides de cambio de la transmisión defectuosos',sys:'transmision',sev:'alta',diy:false,cost:'$$$',
+    w:{s13:2,s14:2,s16:2,s18:1},obd:['P0750','P0755','P0760'],
+    action:'Los solenoides controlan el flujo hidráulico de cambio; su falla provoca cambios erráticos o modo de emergencia.'},
+  liquido_transmision:{label:'Nivel o estado del líquido de transmisión inadecuado',sys:'transmision',sev:'media',diy:true,cost:'$',
+    w:{s13:2,s14:2,s19:3},
+    action:'Revisa nivel y color del líquido; bajo nivel o líquido quemado causa cambios defectuosos.'},
+  modulo_tcm:{label:'Módulo de control de transmisión (TCM) con falla',sys:'transmision',sev:'alta',diy:false,cost:'$$$',
+    w:{s15:2,s16:3,s17:2},obd:['P0700','P0715','P0720','P0730'],
+    action:'Puede requerir reprogramación o reemplazo; se necesita escáner de diagnóstico especializado.'},
+  interruptor_shiftlock:{label:'Interruptor o solenoide del sistema de bloqueo de cambios (shift lock)',sys:'transmision',sev:'media',diy:true,cost:'$',
+    w:{s17:3,s20:3},
+    action:'Revisa el interruptor de luz de freno y el solenoide del shift lock. Un fusible, cableado dañado o el propio solenoide pueden generar la advertencia aunque no haya códigos guardados en memoria.'},
+  sensor_prndl:{label:'Sensor de posición de la palanca (PRNDL) desalineado',sys:'transmision',sev:'media',diy:false,cost:'$$',
+    w:{s17:2,s20:2,s15:1},obd:['P0705'],
+    action:'Puede haberse desalineado tras un cambio de la selectora o del cuerpo de válvulas; requiere calibración con escáner.'},
+  cables_bateria:{label:'Terminales de batería corroídos o flojos',sys:'electrico',sev:'baja',diy:true,cost:'$',
+    w:{s1:1,s26:1,s28:2},
+    action:'Limpia los bornes y aprieta las terminales; la corrosión genera fallas eléctricas intermitentes.'},
+  escape_dañado:{label:'Mofle o tubo de escape dañado/suelto',sys:'escape',sev:'baja',diy:false,cost:'$$',
+    w:{s40:3},
+    action:'Inspecciona el silenciador y los tubos en busca de fisuras, corrosión o soportes rotos.'},
+  mezcla_rica_azufre:{label:'Mezcla rica sostenida / catalizador saturado',sys:'escape',sev:'baja',diy:false,cost:'$',
+    w:{s41:3},
+    action:'El olor a huevo podrido suele deberse a exceso de combustible sin quemar llegando al catalizador; revisa la relación aire-combustible.'},
+  evap_fuga_pequena:{label:'Fuga pequeña en el sistema EVAP',sys:'combustible',sev:'baja',diy:true,cost:'$',
+    w:{s12:2},obd:['P0442'],
+    action:'Revisa que la tapa de combustible cierre bien y no esté agrietada; es la causa más común de esta falla.'},
+  evap_fuga_grande:{label:'Fuga grande en el sistema EVAP',sys:'combustible',sev:'media',diy:false,cost:'$$',
+    w:{s12:3},obd:['P0455'],
+    action:'Inspecciona el canister de carbón, la válvula de purga y las mangueras del sistema EVAP.'},
+  modulo_ecm_comunicacion:{label:'Pérdida de comunicación con el módulo de motor (ECM/PCM)',sys:'electrico',sev:'alta',diy:false,cost:'$$$',
+    w:{s10:2,s1:1},obd:['U0100'],
+    action:'Revisa fusibles, conexiones a tierra y el cableado del bus de datos (CAN) antes de sospechar del módulo mismo.'},
+  fuga_aceite_motor:{label:'Fuga de aceite de motor',sys:'motor',sev:'media',diy:false,cost:'$$',
+    w:{s42:3},
+    action:'Revisa el cárter, el sello del cigüeñal, la junta de la tapa de válvulas y el filtro de aceite; son los puntos más comunes de fuga. Vigila que el nivel no baje demasiado mientras la programas.'},
+  presion_aceite_baja:{label:'Presión de aceite baja',sys:'motor',sev:'critica',diy:false,cost:'$$$',
+    w:{s43:3},
+    action:'Detén el vehículo de inmediato y verifica el nivel de aceite antes de continuar. Manejar con la luz de presión de aceite encendida puede causar daño severo e irreversible al motor en minutos.'},
+};
+
+/* DATA OBD-II table */
+const OBD_DB = {
+  P0100:{title:'Circuito del sensor MAF — mal funcionamiento',cause:'sensor_maf'},
+  P0101:{title:'Sensor MAF — rango/rendimiento',cause:'sensor_maf'},
+  P0102:{title:'Sensor MAF — señal baja',cause:'sensor_maf'},
+  P0103:{title:'Sensor MAF — señal alta',cause:'sensor_maf'},
+  P0128:{title:'Temperatura de refrigerante por debajo del valor de termostato',cause:'termostato_fallo'},
+  P0130:{title:'Circuito del sensor de oxígeno (banco 1, sensor 1)',cause:'sensor_o2'},
+  P0133:{title:'Sensor de oxígeno — respuesta lenta',cause:'sensor_o2'},
+  P0135:{title:'Circuito del calefactor del sensor de oxígeno',cause:'sensor_o2'},
+  P0141:{title:'Calefactor sensor O2 (banco 1, sensor 2)',cause:'sensor_o2'},
+  P0171:{title:'Sistema demasiado pobre (banco 1)',cause:'mezcla_pobre'},
+  P0174:{title:'Sistema demasiado pobre (banco 2)',cause:'mezcla_pobre'},
+  P0230:{title:'Circuito primario de la bomba de combustible',cause:'bomba_combustible'},
+  P0087:{title:'Presión del riel de combustible — demasiado baja',cause:'bomba_combustible'},
+  P0300:{title:'Fallo de encendido aleatorio/múltiple',cause:'bujias_desgastadas'},
+  P0301:{title:'Fallo de encendido — cilindro 1',cause:'bobinas_encendido'},
+  P0302:{title:'Fallo de encendido — cilindro 2',cause:'bobinas_encendido'},
+  P0303:{title:'Fallo de encendido — cilindro 3',cause:'bobinas_encendido'},
+  P0304:{title:'Fallo de encendido — cilindro 4',cause:'bobinas_encendido'},
+  P0335:{title:'Circuito del sensor de posición del cigüeñal',cause:'sensor_ckp'},
+  P0336:{title:'Sensor de cigüeñal — rango/rendimiento',cause:'sensor_ckp'},
+  P0340:{title:'Circuito del sensor de árbol de levas',cause:'sensor_cmp'},
+  P0341:{title:'Sensor de árbol de levas — rango/rendimiento',cause:'sensor_cmp'},
+  P0420:{title:'Eficiencia del catalizador por debajo del umbral (banco 1)',cause:'catalizador_danado'},
+  P0430:{title:'Eficiencia del catalizador por debajo del umbral (banco 2)',cause:'catalizador_danado'},
+  P0442:{title:'Sistema EVAP — fuga pequeña detectada',cause:'evap_fuga_pequena'},
+  P0455:{title:'Sistema EVAP — fuga grande detectada',cause:'evap_fuga_grande'},
+  P0700:{title:'Solicitud de fallo del sistema de control de transmisión',cause:'modulo_tcm'},
+  P0705:{title:'Circuito del sensor de posición de la palanca (PRNDL)',cause:'sensor_prndl'},
+  P0715:{title:'Sensor de velocidad de entrada/turbina',cause:'modulo_tcm'},
+  P0720:{title:'Sensor de velocidad de salida',cause:'modulo_tcm'},
+  P0730:{title:'Relación de marcha incorrecta',cause:'modulo_tcm'},
+  P0750:{title:'Solenoide de cambio A — mal funcionamiento',cause:'solenoides_transmision'},
+  P0755:{title:'Solenoide de cambio B — mal funcionamiento',cause:'solenoides_transmision'},
+  P0760:{title:'Solenoide de cambio C — mal funcionamiento',cause:'solenoides_transmision'},
+  C0035:{title:'Sensor de velocidad — rueda delantera izquierda',cause:'sensor_abs'},
+  C0040:{title:'Sensor de velocidad — rueda delantera derecha',cause:'sensor_abs'},
+  U0100:{title:'Pérdida de comunicación con el módulo de control del motor',cause:'modulo_ecm_comunicacion'},
+};
+
+const SEV_META = {
+  baja:{color:'var(--green)',label:'Baja'},
+  media:{color:'var(--amber)',label:'Media'},
+  alta:{color:'var(--red)',label:'Alta'},
+  critica:{color:'var(--magenta)',label:'Crítica'},
+};
+
+/* STATE */
+let state = { vehicle:{}, mode:null, selected:new Set(), lastResults:[],
+  photoCategory:null, photoDataUrl:null, photoDataUrlLuz:null, photoAnalysisNote:null,
+  engine:'local', geminiKey:'', grokKey:'' };
+
+/* STEP NAV */
+const STEP_KEYS = ['screen0','screen1','screen2']; // step 3 handled separately (scan/results)
+function goToStep(n){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById(STEP_KEYS[n]).classList.add('active');
+  document.querySelectorAll('.step-seg').forEach(seg=>{
+    const idx = +seg.dataset.s;
+    seg.classList.remove('active','done');
+    if(idx<n) seg.classList.add('done');
+    if(idx===n) seg.classList.add('active');
+  });
+  document.querySelectorAll('#stepLabels span').forEach(l=>{
+    l.classList.toggle('on', +l.dataset.s===n);
+  });
+  if(n===2){
+    document.getElementById('symBlock').style.display = state.mode==='sym' ? 'block':'none';
+    document.getElementById('obdBlock').style.display = state.mode==='obd' ? 'block':'none';
+    document.getElementById('photoBlock').style.display = state.mode==='foto' ? 'block':'none';
+    document.getElementById('toAnalyzeBtn').style.display = state.mode==='foto' ? 'none':'block';
+    if(state.mode==='foto'){
+      document.getElementById('photoUploadSub').style.display = 'block';
+    }
+  }
+}
+
+function skipVehicle(){
+  state.vehicle = {};
+  const gk = document.getElementById('geminiKey')?.value?.trim();
+  const xk = document.getElementById('grokKey')?.value?.trim();
+  if(gk){ localStorage.setItem('ad_gemini_key', gk); state.geminiKey = gk; }
+  else state.geminiKey = localStorage.getItem('ad_gemini_key') || state.geminiKey || '';
+  if(xk){ localStorage.setItem('ad_grok_key', xk); state.grokKey = xk; }
+  else state.grokKey = localStorage.getItem('ad_grok_key') || state.grokKey || '';
+  state.engine = (state.geminiKey || state.grokKey) ? 'ai' : 'local';
+  updateAiStatus();
+  goToStep(1);
+}
+
+/* STEP 0 capture on continue */
+document.getElementById('screen0').addEventListener('input', ()=>{
+  state.vehicle = {
+    marca: document.getElementById('vMarca').value.trim(),
+    modelo: document.getElementById('vModelo').value.trim(),
+    anio: document.getElementById('vAnio').value.trim(),
+    km: document.getElementById('vKm').value.trim(),
+  };
+});
+document.getElementById('freeText').addEventListener('input', updateCharCount);
+
+/* STEP 1: mode select */
+function selectMode(m){
+  state.mode = m;
+  document.getElementById('modeCardSym').classList.toggle('sel', m==='sym');
+  document.getElementById('modeCardObd').classList.toggle('sel', m==='obd');
+  document.getElementById('modeCardFoto').classList.toggle('sel', m==='foto');
+  document.getElementById('toStep2Btn').disabled = false;
+}
+
+/* STEP 2: free-text symptom description */
+const EXAMPLE_TEXT = 'El auto no arranca bien en las mañanas, y cuando por fin prende hace un ruido raro y a veces se apaga solo en el semáforo. También he notado que se está calentando más de lo normal cuando estoy en tráfico.';
+function fillExample(){
+  const ta = document.getElementById('freeText');
+  ta.value = EXAMPLE_TEXT;
+  updateCharCount();
+}
+function updateCharCount(){
+  const len = document.getElementById('freeText').value.trim().length;
+  const el = document.getElementById('charCount');
+  el.textContent = len + ' caracteres';
+  el.classList.toggle('warn', len>0 && len<15);
+}
+function fillObd(code){
+  const ta = document.getElementById('obdCodes');
+  const cur = ta.value.trim();
+  ta.value = cur ? (cur + ', ' + code) : code;
+}
+
+/* STEP 2: photo analyzer */
+const DASH_ICONS = [
+  {id:'check_engine', glyph:'🔧', label:'Check Engine', symptomId:'s10'},
+  {id:'bateria', glyph:'🔋', label:'Batería / carga', symptomId:'s29'},
+  {id:'temperatura', glyph:'🌡️', label:'Temperatura del motor', symptomId:'s30'},
+  {id:'presion_aceite', glyph:'🛢️', label:'Presión de aceite', symptomId:'s43'},
+  {id:'abs', glyph:'🅰️', label:'ABS', symptomId:'s25'},
+  {id:'freno', glyph:'🛑', label:'Sistema de frenos', causeKey:'fuga_liquido_frenos'},
+  {id:'tpms', glyph:'🛞', label:'Presión de llantas', advisory:'Revisa la presión de las cuatro llantas (y la de refacción) en frío, según la etiqueta del marco de la puerta del conductor.'},
+  {id:'airbag', glyph:'🛡️', label:'Bolsa de aire', advisory:'Indica una falla en el sistema de airbag/pretensores. Por seguridad, acude a un taller especializado; esta luz no debe ignorarse.'},
+];
+
+function selectPhotoCategory(cat){
+  // Toggle: si ya está seleccionada, deseleccionar
+  if(state.photoCategory === cat){
+    state.photoCategory = null;
+    const map = {fuga:'catFuga',humo:'catHumo',oxido:'catOxido',luz:'catLuz'};
+    Object.values(map).forEach(id=>document.getElementById(id)?.classList.remove('sel'));
+    const iconSub = document.getElementById('photoIconSub');
+    if(iconSub) iconSub.style.display = 'none';
+    return;
+  }
+  state.photoCategory = cat;
+  const map = {fuga:'catFuga',humo:'catHumo',oxido:'catOxido',luz:'catLuz'};
+  Object.values(map).forEach(id=>document.getElementById(id)?.classList.remove('sel'));
+  document.getElementById(map[cat])?.classList.add('sel');
+
+  document.getElementById('photoUploadSub').style.display = 'block';
+  const iconSub = document.getElementById('photoIconSub');
+  if(iconSub){
+    iconSub.style.display = (cat==='luz') ? 'block' : 'none';
+  }
+  if(cat==='luz' && !document.getElementById('iconGallery').dataset.built){
+    renderIconGallery();
+  }
+  // NO borrar las fotos ya cargadas — solo afina el contexto
+  // Si ya hay foto, mantener el botón de analizar habilitado
+  if(state.photoDataUrl || (state.photoDataUrls && state.photoDataUrls.length)){
+    document.getElementById('analyzePhotoBtn').disabled = false;
+  }
+}
+
+function renderIconGallery(){
+  const el = document.getElementById('iconGallery');
+  el.dataset.built = '1';
+  el.innerHTML = DASH_ICONS.map(ic=>`
+    <div class="icon-card" onclick="selectIcon('${ic.id}')">
+      <div class="icon-glyph">${ic.glyph}</div>
+      <div class="icon-label">${ic.label}</div>
+    </div>`).join('');
+}
+
+function handlePhotoUpload(event, isLuz){
+  const files = event.target.files;
+  if(!files || !files.length) return;
+  state.photoDataUrls = state.photoDataUrls || [];
+  const list = document.getElementById('previewsList');
+  const maxFiles = 4;
+  const toRead = Array.from(files).slice(0, maxFiles);
+
+  let pending = toRead.length;
+  toRead.forEach((file, idx) => {
+    if(!file.type.startsWith('image/')) { pending--; return; }
+    const reader = new FileReader();
+    reader.onload = function(e){
+      const dataUrl = e.target.result;
+      // primary image is the first one
+      if(!state.photoDataUrl || state.photoDataUrls.length === 0){
+        state.photoDataUrl = dataUrl;
+      }
+      state.photoDataUrls.push(dataUrl);
+      if(isLuz) state.photoDataUrlLuz = dataUrl;
+
+      // render previews
+      if(list){
+        list.style.display = 'flex';
+        list.style.flexWrap = 'wrap';
+        list.style.gap = '10px';
+        const thumb = document.createElement('img');
+        thumb.className = 'photo-preview';
+        thumb.src = dataUrl;
+        thumb.alt = file.name;
+        thumb.title = file.name;
+        list.appendChild(thumb);
+      }
+      document.getElementById('previewWrap').style.display = 'flex';
+      document.getElementById('previewImg').src = state.photoDataUrl;
+      document.getElementById('previewInfo').innerHTML =
+        `<b>✓ ${state.photoDataUrls.length} imagen(es)</b>${escapeHtml(file.name)}<br>${(file.size/1024).toFixed(0)} KB`;
+      document.getElementById('analyzePhotoBtn').disabled = false;
+      pending--;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+/* clasificadores de color (heurísticos, no sustituyen análisis real de laboratorio) */
+function rgbToHsl(r,g,b){
+  r/=255; g/=255; b/=255;
+  const max=Math.max(r,g,b), min=Math.min(r,g,b);
+  let h=0, s=0; const l=(max+min)/2;
+  const d=max-min;
+  if(d!==0){
+    s = l>0.5 ? d/(2-max-min) : d/(max+min);
+    switch(max){
+      case r: h=(g-b)/d+(g<b?6:0); break;
+      case g: h=(b-r)/d+2; break;
+      case b: h=(r-g)/d+4; break;
+    }
+    h*=60;
+  }
+  return {h,s,l};
+}
+function analyzeImageAvgColor(imgData){
+  const data = imgData.data;
+  let r=0,g=0,b=0,count=0;
+  for(let i=0;i<data.length;i+=20){ 
+    r+=data[i]; g+=data[i+1]; b+=data[i+2]; count++;
+  }
+  return {r:r/count, g:g/count, b:b/count};
+}
+function computeRustPercentage(imgData){
+  const data = imgData.data;
+  let rustCount=0, total=0;
+  for(let i=0;i<data.length;i+=20){
+    const {h,s,l} = rgbToHsl(data[i],data[i+1],data[i+2]);
+    total++;
+    if(h>=10 && h<=40 && s>0.25 && l>0.15 && l<0.6) rustCount++;
+  }
+  return total ? Math.round((rustCount/total)*100) : 0;
+}
+function classifyLeakColor(h,s,l){
+  if(l<0.22) return {symptomId:'s42', note:'Tono muy oscuro — típico de aceite de motor usado o quemado.'};
+  if(h>=60 && h<=170 && s>0.15) return {symptomId:'s31', note:'Tono verde/verde-amarillo — típico del refrigerante convencional.'};
+  if(((h>=290&&h<=345)||h<20) && s>0.28 && l>0.35 && l<0.75) return {symptomId:'s31', note:'Tono rosado/naranja intenso — algunos refrigerantes tipo OAT usan este color en vez del verde tradicional.'};
+  if((h>=345||h<=15) && s>0.2 && l<0.42) return {symptomId:'s19', note:'Tono rojizo/marrón — típico del líquido de transmisión automática o de dirección hidráulica.'};
+  if(h>=25 && h<=55 && l>0.4 && s>0.15) return {symptomId:null, note:'Tono ámbar/dorado — podría ser aceite de motor relativamente nuevo o líquido de frenos. No siempre indica una fuga grave; vigila el nivel y el origen de la mancha.'};
+  if(s<0.16 && l>0.5) return {symptomId:null, note:'El líquido se ve transparente o muy claro — lo más común es que sea condensación normal del aire acondicionado, no una fuga.'};
+  return {symptomId:null, note:'No se pudo clasificar el color con confianza suficiente. Intenta tomar la foto con buena iluminación y bien enfocada sobre la mancha.'};
+}
+function classifySmokeColor(h,s,l){
+  if(l<0.32) return {symptomId:'s6', note:'Predominan tonos oscuros — compatible con humo negro (mezcla de combustible demasiado rica).'};
+  if(l>=0.32 && s<0.18) return {symptomId:'s7', note:'Predominan tonos claros/grisáceos — compatible con humo blanco o azulado. Si aparece solo unos segundos en clima frío puede ser vapor de agua normal; si es constante y con olor dulce, revísalo pronto.'};
+  return {symptomId:null, note:'No se detectó un patrón de color claramente asociado a humo negro o blanco. Intenta fotografiar el chorro de humo directamente contra un fondo oscuro, con el motor en marcha.'};
+}
+
+function analyzePhoto(){
+  if(!state.photoDataUrl && !(state.photoDataUrls && state.photoDataUrls.length)){
+    alert('Sube una foto primero.');
+    return;
+  }
+  if(!state.photoDataUrl && state.photoDataUrls?.length){
+    state.photoDataUrl = state.photoDataUrls[0];
+  }
+
+  // Con Gemini (automático si hay key): la imagen basta
+  const hasAi = state.geminiKey || state.grokKey ||
+    (document.getElementById('geminiKey')?.value||'').trim() ||
+    (document.getElementById('grokKey')?.value||'').trim();
+  if(hasAi){
+    state.geminiKey = state.geminiKey || (document.getElementById('geminiKey')?.value||'').trim();
+    state.grokKey = state.grokKey || (document.getElementById('grokKey')?.value||'').trim();
+    state.engine = 'ai';
+    state.photoAnalysisNote = state.photoAnalysisNote ||
+      `Imagen(es) enviada(s) a Gemini (${state.photoDataUrls?.length || 1} foto(s))` +
+      (state.photoCategory ? ` · categoría opcional: ${state.photoCategory}` : ' · sin categoría');
+    runPhotoPipeline();
+    return;
+  }
+
+  // Motor local: si ya eligió un ícono, ir directo
+  if(state.photoDirectCause || state.photoSymptom){
+    if(!state.photoAnalysisNote) state.photoAnalysisNote = 'Análisis a partir de imagen + selección del usuario';
+    runPhotoPipeline();
+    return;
+  }
+
+  // Motor local: intentar clasificar por color si hay categoría; si no, análisis genérico
+  const img = new Image();
+  img.onload = function(){
+    const canvas = document.getElementById('photoCanvas');
+    const maxDim = 220;
+    const scale = Math.min(1, maxDim/Math.max(img.width,img.height));
+    canvas.width = Math.max(1, Math.round(img.width*scale));
+    canvas.height = Math.max(1, Math.round(img.height*scale));
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    let imgData;
+    try{ imgData = ctx.getImageData(0,0,canvas.width,canvas.height); }
+    catch(err){ alert('No se pudo procesar la imagen en este navegador.'); return; }
+
+    if(!state.photoSymptom && !state.photoDirectCause){
+      state.photoSymptom = null;
+      state.photoDirectCause = null;
+      state.photoAdvisory = null;
+    }
+
+    if(state.photoCategory==='fuga' || state.photoCategory==='humo'){
+      const avg = analyzeImageAvgColor(imgData);
+      const {h,s,l} = rgbToHsl(avg.r,avg.g,avg.b);
+      const res = state.photoCategory==='fuga' ? classifyLeakColor(h,s,l) : classifySmokeColor(h,s,l);
+      if(!state.photoSymptom) state.photoSymptom = res.symptomId;
+      state.photoAdvisory = res.note;
+      state.photoAnalysisNote = `Color dominante: rgb(${Math.round(avg.r)}, ${Math.round(avg.g)}, ${Math.round(avg.b)}) — ${res.note}`;
+    } else if(state.photoCategory==='oxido'){
+      const pct = computeRustPercentage(imgData);
+      let text;
+      if(pct>25) text = `Tonos óxido elevados (~${pct}%). Revisa chasis y líneas de freno/combustible.`;
+      else if(pct>8) text = `Corrosión moderada (~${pct}%). Limpia y trata con antioxidante.`;
+      else text = `Poca presencia de óxido (~${pct}%). Posible corrosión superficial.`;
+      state.photoAdvisory = text;
+      state.photoAnalysisNote = `Cobertura de tonos óxido: ~${pct}%`;
+    } else if(state.photoCategory==='luz'){
+      state.photoAdvisory = 'Foto de tablero sin testigo específico. Usa Gemini para identificar la luz, o toca un ícono opcional.';
+      state.photoAnalysisNote = 'Foto de tablero (motor local genérico).';
+    } else {
+      // Sin categoría: análisis genérico de color + aviso
+      const avg = analyzeImageAvgColor(imgData);
+      const {h,s,l} = rgbToHsl(avg.r,avg.g,avg.b);
+      // Intentar adivinar fuga/humo por color
+      const leak = classifyLeakColor(h,s,l);
+      const smoke = classifySmokeColor(h,s,l);
+      if(leak.symptomId){
+        state.photoSymptom = leak.symptomId;
+        state.photoAdvisory = leak.note;
+        state.photoAnalysisNote = `Sin categoría · posible fuga: ${leak.note}`;
+      } else if(smoke.symptomId){
+        state.photoSymptom = smoke.symptomId;
+        state.photoAdvisory = smoke.note;
+        state.photoAnalysisNote = `Sin categoría · posible humo: ${smoke.note}`;
+      } else {
+        state.photoAdvisory = 'Imagen analizada sin tipo de anomalía. Para más precisión elige una categoría opcional o usa Gemini.';
+        state.photoAnalysisNote = `Sin categoría · color medio rgb(${Math.round(avg.r)},${Math.round(avg.g)},${Math.round(avg.b)})`;
+      }
+    }
+    runPhotoPipeline();
+  };
+  img.onerror = function(){ alert('No se pudo cargar la imagen.'); };
+  img.src = state.photoDataUrl;
+}
+
+function selectIcon(iconId){
+  const ic = DASH_ICONS.find(x=>x.id===iconId);
+  if(!ic) return;
+  state.photoSymptom = ic.symptomId || null;
+  state.photoDirectCause = ic.causeKey || null;
+  state.photoAdvisory = ic.advisory || null;
+  state.photoAnalysisNote = `Testigo seleccionado: ${ic.label}`;
+  // Marcar visualmente
+  document.querySelectorAll('#iconGallery .icon-card').forEach(c=>c.style.borderColor='');
+  if(typeof event !== 'undefined' && event?.currentTarget){
+    event.currentTarget.style.borderColor = 'var(--accent)';
+  }
+  // Si ya hay foto, habilitar analizar; si no hay foto, se puede diagnosticar solo con el ícono
+  document.getElementById('analyzePhotoBtn').disabled = false;
+  // Atajo: si no hay foto, iniciar de una vez con el ícono
+  if(!state.photoDataUrl && !(state.photoDataUrls && state.photoDataUrls.length)){
+    runPhotoPipeline();
+  }
+}
+
+function computePhotoResults(){
+  let results;
+  if(state.photoDirectCause){
+    results = [{key:state.photoDirectCause, cause:CAUSES[state.photoDirectCause], score:1}];
+  } else if(state.photoSymptom){
+    state.selected = new Set([state.photoSymptom]);
+    results = computeSymptomResults();
+  } else {
+    results = [];
+    // Si hay foto de tablero sin ícono, sugerir causas genéricas de testigos comunes
+    if(state.photoCategory === 'luz' && state.photoDataUrl){
+      results = [
+        {key:'bateria_baja', cause:CAUSES.bateria_baja, score:0.4},
+        {key:'bujias_desgastadas', cause:CAUSES.bujias_desgastadas, score:0.35},
+        {key:'sensor_o2', cause:CAUSES.sensor_o2, score:0.3}
+      ].filter(r => r.cause);
+    }
+  }
+  results._advisory = state.photoAdvisory || null;
+  return results;
+}
+
+async function runPhotoPipeline(){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById('screenScan').classList.add('active');
+  runScanAnimation();
+  try {
+    let results;
+    const img = state.photoDataUrl || state.photoDataUrlLuz || null;
+    await ensureAiKeys();
+    if(state.geminiKey || state.grokKey){
+      results = await runAiDiagnosis(img);
+      // keep local advisory if present
+      const local = computePhotoResults();
+      if(local._advisory && !results._advisory) results._advisory = local._advisory;
+    } else {
+      await new Promise(r=>setTimeout(r, 1800));
+      results = computePhotoResults();
+      results._aiSource = 'Local';
+    }
+    state.lastResults = results;
+    renderResults(results);
+  } catch(e){
+    appendScanLog('Error: ' + e.message);
+    const fallback = computePhotoResults();
+    fallback._aiSource = 'Local (error IA)';
+    state.lastResults = fallback;
+    renderResults(fallback);
+  }
+  finishLoader();
+  await new Promise(r => setTimeout(r, 350));
+  document.getElementById('screenScan').classList.remove('active');
+  document.getElementById('screenResults').classList.add('active');
+}
+
+/* AI ENGINE CONFIG */
+function selectEngine(eng){
+  // Compat: el motor se elige automáticamente según haya API key
+  state.engine = state.geminiKey ? 'gemini' : 'local';
+  updateAiStatus();
+}
+function saveKeysAndGo(){
+  const gk = document.getElementById('geminiKey')?.value?.trim() || '';
+  const xk = document.getElementById('grokKey')?.value?.trim() || '';
+  if(gk) localStorage.setItem('ad_gemini_key', gk);
+  if(xk) localStorage.setItem('ad_grok_key', xk);
+  state.geminiKey = gk || localStorage.getItem('ad_gemini_key') || '';
+  state.grokKey = xk || localStorage.getItem('ad_grok_key') || '';
+  state.engine = (state.geminiKey || state.grokKey) ? 'ai' : 'local';
+  updateAiStatus();
+  goToStep(1);
+}
+function updateAiStatus(){
+  const el = document.getElementById('aiStatus');
+  if(!el) return;
+  const g = state.geminiKey || document.getElementById('geminiKey')?.value?.trim();
+  const x = state.grokKey || document.getElementById('grokKey')?.value?.trim();
+  const parts = [];
+  if(g) parts.push('Gemini');
+  if(x) parts.push('Grok');
+  if(parts.length){
+    el.textContent = '✓ ' + parts.join(' + ') + ' activo' + (parts.length>1 ? ' — diagnóstico combinado' : '');
+    el.className = 'ai-status ok';
+  } else {
+    el.textContent = 'Sin API keys — se usará el motor local';
+    el.className = 'ai-status';
+  }
+}
+function loadSavedKeys(){
+  state.geminiKey = localStorage.getItem('ad_gemini_key') || '';
+  state.grokKey = localStorage.getItem('ad_grok_key') || '';
+  state.engine = (state.geminiKey || state.grokKey) ? 'ai' : 'local';
+  const gInp = document.getElementById('geminiKey');
+  const xInp = document.getElementById('grokKey');
+  if(gInp && state.geminiKey) gInp.value = state.geminiKey;
+  if(xInp && state.grokKey) xInp.value = state.grokKey;
+  updateAiStatus();
+}
+
+function buildDiagnosisPrompt(){
+  const veh = state.vehicle || {};
+  const vehStr = [veh.marca, veh.modelo, veh.anio].filter(Boolean).join(' ') || 'No especificado';
+  const km = veh.km ? `Kilometraje: ${veh.km} km` : '';
+  let problem = '';
+  if(state.mode === 'sym'){
+    problem = `Descripción del usuario:\n"${state.freeText}"`;
+  } else if(state.mode === 'obd'){
+    problem = `Códigos OBD-II reportados: ${document.getElementById('obdCodes').value.trim()}`;
+  } else if(state.mode === 'foto'){
+    problem = `Análisis de imagen${state.photoCategory ? ' · categoría: '+state.photoCategory : ' (sin categoría previa)'}.
+Nota local: ${state.photoAnalysisNote || 'El usuario subió foto(s) sin clasificar el tipo de anomalía. Identifica qué se ve y da el diagnóstico.'}`;
+  }
+  return `Eres un técnico automotriz experto. Analiza el siguiente problema y responde ÚNICAMENTE con un JSON válido (sin markdown, sin backticks) con esta estructura exacta:
+{
+  "diagnoses": [
+    {
+      "title": "nombre de la causa probable",
+      "system": "Motor|Transmisión|Frenos|Eléctrico|Refrigeración|Combustible|Suspensión/Dirección|Escape",
+      "severity": "baja|media|alta|critica",
+      "confidence": 0-100,
+      "diy": true/false,
+      "cost": "$|$$|$$$|$$$$",
+      "action": "acción recomendada concreta en español",
+      "codes": ["P0xxx"]
+    }
+  ],
+  "summary": "resumen breve en una frase"
+}
+Devuelve entre 2 y 5 diagnósticos ordenados por probabilidad (confidence descendente). Sé preciso y práctico. Responde en español.
+
+Vehículo: ${vehStr}
+${km}
+Modo: ${state.mode}
+${problem}`;
+}
+
+async function ensureGeminiKey(){
+  const fromInput = document.getElementById('geminiKey')?.value?.trim() || '';
+  if(fromInput){
+    state.geminiKey = fromInput;
+    localStorage.setItem('ad_gemini_key', fromInput);
+  }
+  if(!state.geminiKey){
+    state.geminiKey = localStorage.getItem('ad_gemini_key') || '';
+  }
+  return state.geminiKey;
+}
+
+async function ensureGrokKey(){
+  const fromInput = document.getElementById('grokKey')?.value?.trim() || '';
+  if(fromInput){
+    state.grokKey = fromInput;
+    localStorage.setItem('ad_grok_key', fromInput);
+  }
+  if(!state.grokKey){
+    state.grokKey = localStorage.getItem('ad_grok_key') || '';
+  }
+  return state.grokKey;
+}
+
+async function ensureAiKeys(){
+  await ensureGeminiKey();
+  await ensureGrokKey();
+  state.engine = (state.geminiKey || state.grokKey) ? 'ai' : 'local';
+  return { gemini: state.geminiKey, grok: state.grokKey };
+}
+
+
+async function callGemini(prompt, imageDataUrl){
+  const key = await ensureGeminiKey();
+  if(!key) throw new Error('Falta API Key de Gemini. Vuelve al paso 1 y pégala.');
+
+  const parts = [{ text: prompt }];
+  const imgs = [];
+  if(Array.isArray(imageDataUrl)) imgs.push(...imageDataUrl);
+  else if(imageDataUrl) imgs.push(imageDataUrl);
+  if(state.photoDataUrls && state.photoDataUrls.length){
+    state.photoDataUrls.forEach(u => { if(u && !imgs.includes(u)) imgs.push(u); });
+  }
+  imgs.slice(0, 4).forEach(u => {
+    if(u && typeof u === 'string' && u.startsWith('data:')){
+      const m = u.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+      if(m) parts.push({ inline_data: { mime_type: m[1], data: m[2] } });
+    }
+  });
+
+  // 1) Descubrir modelos disponibles con esta API key
+  let available = [];
+  try {
+    appendScanLog('Consultando modelos disponibles…');
+    const listRes = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}&pageSize=100`
+    );
+    const listData = await listRes.json();
+    if(!listRes.ok){
+      const msg = listData?.error?.message || listRes.statusText;
+      throw new Error('ListModels: ' + msg);
+    }
+    available = (listData.models || [])
+      .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
+      .map(m => (m.name || '').replace(/^models\//, ''))
+      .filter(Boolean);
+    appendScanLog('Modelos con generateContent: ' + available.slice(0,8).join(', ') + (available.length>8?'…':''));
+  } catch(e){
+    appendScanLog('No se pudo listar modelos: ' + (e.message||e));
+  }
+
+  const preferred = [
+    'gemini-3.6-flash',
+    'gemini-3.5-flash',
+    'gemini-3.5-flash-lite',
+    'gemini-3.1-flash-lite',
+    'gemini-2.5-flash',
+    'gemini-2.5-flash-lite',
+    'gemini-2.5-pro',
+    'gemini-2.0-flash',
+    'gemini-flash-latest',
+    'gemini-pro-latest'
+  ];
+  const models = [];
+  preferred.forEach(id => { if(available.includes(id) && !models.includes(id)) models.push(id); });
+  if(!available.length) preferred.forEach(id => { if(!models.includes(id)) models.push(id); });
+  available.forEach(id => {
+    if(!models.includes(id) && /flash|pro/i.test(id) && !/embed|tts|image|live/i.test(id))
+      models.push(id);
+  });
+  if(!models.length) models.push('gemini-2.5-flash', 'gemini-3.6-flash');
+
+  let lastErr = null;
+  for(const model of models){
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`;
+
+    const configs = [
+      { temperature: 0.2, maxOutputTokens: 4096, responseMimeType: 'application/json' },
+      { maxOutputTokens: 4096, responseMimeType: 'application/json' },
+      { temperature: 0.2, maxOutputTokens: 4096 },
+      { maxOutputTokens: 4096 },
+      {}
+    ];
+    for(const genCfg of configs){
+      const body = { contents: [{ parts }] };
+      if(Object.keys(genCfg).length) body.generationConfig = genCfg;
+      try {
+        appendScanLog(`Probando ${model}…`);
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        const rawText = await res.text();
+        let data = null;
+        try { data = JSON.parse(rawText); } catch(_){}
+
+        if(!res.ok){
+          const msg = (data && data.error && data.error.message) ? data.error.message : rawText.slice(0,180);
+          lastErr = new Error(`${model}: ${res.status} ${msg}`);
+          if(res.status === 404 || /not found|is not found/i.test(msg)) break; // siguiente modelo
+          if(res.status === 400 && /API key|api_key|invalid|PERMISSION/i.test(msg)) throw lastErr;
+          if(res.status === 403) throw lastErr;
+          continue;
+        }
+
+        const finish = data?.candidates?.[0]?.finishReason;
+        if(finish === 'SAFETY' || finish === 'BLOCKED'){
+          lastErr = new Error('Gemini bloqueó la respuesta por filtros de seguridad');
+          continue;
+        }
+        const text = (data?.candidates?.[0]?.content?.parts || [])
+          .map(p => p.text || '')
+          .join('')
+          .trim();
+        if(!text){
+          lastErr = new Error(`${model}: respuesta vacía (finishReason=${finish||'?'})`);
+          continue;
+        }
+        appendScanLog(`Modelo <b>${model}</b> OK`);
+        state._lastGeminiModel = model;
+        return text;
+      } catch(e){
+        lastErr = e;
+        if(e.name === 'TypeError' || /Failed to fetch|NetworkError|CORS/i.test(e.message||'')){
+          throw new Error('No se pudo conectar con Gemini (red). Revisa internet y la API key.');
+        }
+        // si el error ya es el nuestro de key inválida, rethrow
+        if(/API key|api_key|invalid|PERMISSION|Falta API/i.test(e.message||'')) throw e;
+      }
+    }
+  }
+  throw lastErr || new Error('Revisa tu API key en aistudio.google.com');
+}
+
+
+async function callGrok(prompt, imageDataUrl){
+  const key = await ensureGrokKey();
+  if(!key) throw new Error('Falta API Key de Grok (xAI)');
+
+  // Contenido (texto + imágenes)
+  const content = [{ type: 'text', text: prompt }];
+  const imgs = [];
+  if(Array.isArray(imageDataUrl)) imgs.push(...imageDataUrl);
+  else if(imageDataUrl) imgs.push(imageDataUrl);
+  if(state.photoDataUrls && state.photoDataUrls.length){
+    state.photoDataUrls.forEach(u => { if(u && !imgs.includes(u)) imgs.push(u); });
+  }
+  imgs.slice(0, 4).forEach(u => {
+    if(u && typeof u === 'string' && u.startsWith('data:')){
+      content.push({ type: 'image_url', image_url: { url: u } });
+    }
+  });
+
+  // Modelos actuales xAI (2026). 
+  let models = ['grok-4.5', 'grok-4.3', 'grok-4.20-0309-non-reasoning', 'grok-4.20-0309-reasoning'];
+  try {
+    const listRes = await fetch('https://api.x.ai/v1/models', {
+      headers: { 'Authorization': 'Bearer ' + key }
+    });
+    if(listRes.ok){
+      const listData = await listRes.json();
+      const ids = (listData.data || listData.models || [])
+        .map(m => m.id || m.name)
+        .filter(id => id && /^grok/i.test(id) && !/imagine|tts|voice|video|image-quality/i.test(id));
+      if(ids.length){
+        const preferred = models.filter(m => ids.includes(m));
+        const rest = ids.filter(id => !preferred.includes(id));
+        models = preferred.length ? preferred.concat(rest) : ids;
+      }
+    }
+  } catch(_){ /* seguir con lista fija */ }
+  let lastErr = null;
+
+  for(const model of models){
+    try {
+      const res = await fetch('https://api.x.ai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + key
+        },
+        body: JSON.stringify({
+          model,
+          temperature: 0.2,
+          max_tokens: 4096,
+          messages: [
+            {
+              role: 'system',
+              content: 'Eres un técnico automotriz experto. Responde ÚNICAMENTE con JSON válido, sin markdown ni texto extra.'
+            },
+            { role: 'user', content }
+          ]
+        })
+      });
+      const rawText = await res.text();
+      let data = null;
+      try { data = JSON.parse(rawText); } catch(_){}
+
+      if(!res.ok){
+        const msg = data?.error?.message || rawText.slice(0, 180);
+        lastErr = new Error(`${model}: ${res.status} ${msg}`);
+        if(res.status === 404 || /not found|does not exist|invalid model/i.test(msg||'')) continue;
+        if(res.status === 401 || res.status === 403) throw new Error('Grok: API key inválida o sin permiso');
+        continue;
+      }
+
+      const text = (data?.choices?.[0]?.message?.content || '').trim();
+      if(!text){
+        lastErr = new Error(`${model}: respuesta vacía`);
+        continue;
+      }
+      state._lastGrokModel = model;
+      return text;
+    } catch(e){
+      lastErr = e;
+      if(e.name === 'TypeError' || /Failed to fetch|NetworkError|CORS/i.test(e.message||'')){
+        throw new Error('No se pudo conectar con Grok/xAI (red o CORS).');
+      }
+      if(/API key inválida|sin permiso/i.test(e.message||'')) throw e;
+    }
+  }
+  throw lastErr || new Error('Ningún modelo de Grok respondió');
+}
+
+function mergeAiResults(listA, listB){
+  // Combina diagnósticos de Gemini y Grok: sube confianza si ambos coinciden
+  const out = [];
+  const norm = s => (s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+
+  const pushOrBoost = (item, sourceTag) => {
+    const label = item.cause?.label || '';
+    const n = norm(label);
+    const existing = out.find(r => {
+      const en = norm(r.cause?.label);
+      return en === n || en.includes(n) || n.includes(en);
+    });
+    if(existing){
+      // consenso: subir score
+      existing.score = Math.min(1, Math.max(existing.score, item.score) + 0.12);
+      existing._sources = Array.from(new Set([...(existing._sources||[]), sourceTag]));
+      // fusionar códigos
+      const codes = new Set([...(existing.codes||[]), ...(item.codes||[])]);
+      existing.codes = Array.from(codes);
+      if(item.cause?.action && (!existing.cause.action || item.cause.action.length > existing.cause.action.length)){
+        existing.cause.action = item.cause.action;
+      }
+    } else {
+      item._sources = [sourceTag];
+      out.push(item);
+    }
+  };
+
+  (listA||[]).forEach(r => pushOrBoost(r, 'Gemini'));
+  (listB||[]).forEach(r => pushOrBoost(r, 'Grok'));
+  out.sort((a,b) => b.score - a.score);
+  return out.slice(0, 8);
+}
+
+
+function parseAiJson(raw){
+  let t = (raw || '').trim();
+  t = t.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '');
+  const start = t.indexOf('{');
+  const end = t.lastIndexOf('}');
+  if(start >= 0 && end > start) t = t.slice(start, end+1);
+  let parsed;
+  try {
+    parsed = JSON.parse(t);
+  } catch(e){
+    // intento de reparación básica: comillas simples → dobles en claves
+    try {
+      const fixed = t.replace(/([{,]\s*)'([^']+)'\s*:/g, '$1"$2":').replace(/:\s*'([^']*)'/g, ':"$1"');
+      parsed = JSON.parse(fixed);
+    } catch(e2){
+      throw new Error('No se pudo parsear JSON de Gemini: ' + e.message);
+    }
+  }
+  // aceptar varias formas de respuesta
+  if(parsed.diagnoses && Array.isArray(parsed.diagnoses)) return parsed;
+  if(parsed.diagnosis && Array.isArray(parsed.diagnosis)) { parsed.diagnoses = parsed.diagnosis; return parsed; }
+  if(parsed.resultados && Array.isArray(parsed.resultados)) {
+    parsed.diagnoses = parsed.resultados.map(r => ({
+      title: r.titulo || r.title || r.causa || r.nombre,
+      system: r.sistema || r.system || 'Motor',
+      severity: r.severidad || r.severity || 'media',
+      confidence: r.confianza || r.confidence || 60,
+      diy: !!(r.diy || r.diy_posible),
+      cost: r.costo || r.cost || '$$',
+      action: r.accion || r.action || r.recomendacion || '',
+      codes: r.codigos || r.codes || []
+    }));
+    return parsed;
+  }
+  if(Array.isArray(parsed)) {
+    return { diagnoses: parsed, summary: '' };
+  }
+  throw new Error('JSON sin lista de diagnósticos (diagnoses)');
+}
+
+
+function aiToResults(parsed, source){
+  const sysMap = {
+    'motor':'motor','transmisión':'transmision','transmision':'transmision',
+    'frenos':'frenos','eléctrico':'electrico','electrico':'electrico',
+    'refrigeración':'refrigeracion','refrigeracion':'refrigeracion',
+    'combustible':'combustible','suspensión/dirección':'suspension','suspension':'suspension',
+    'suspensión':'suspension','dirección':'suspension','escape':'escape'
+  };
+  const results = parsed.diagnoses.map((d,i)=>{
+    const sysRaw = (d.system||'motor').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+    let sysKey = 'motor';
+    for(const k of Object.keys(sysMap)){ if(sysRaw.includes(k.replace('/','') ) || sysRaw.includes(k)) { sysKey = sysMap[k]; break; } }
+    const sev = ['baja','media','alta','critica'].includes((d.severity||'').toLowerCase()) ? d.severity.toLowerCase() : 'media';
+    const conf = Math.max(0, Math.min(100, Number(d.confidence)||50));
+    return {
+      key: 'ai_'+i,
+      score: conf/100,
+      codes: Array.isArray(d.codes) ? d.codes : [],
+      cause: {
+        label: d.title || 'Causa probable',
+        sys: sysKey,
+        sev,
+        diy: !!d.diy,
+        cost: d.cost || '$$',
+        action: d.action || 'Consulta a un técnico certificado.',
+        obd: Array.isArray(d.codes) ? d.codes : []
+      },
+      _source: source
+    };
+  });
+  results._aiSummary = parsed.summary || '';
+  results._aiSource = source;
+  return results;
+}
+
+async function runAiDiagnosis(imageDataUrl){
+  await ensureAiKeys();
+  const prompt = buildDiagnosisPrompt();
+  const errors = [];
+  let geminiResults = null;
+  let grokResults = null;
+
+  const tasks = [];
+
+  if(state.geminiKey){
+    tasks.push((async () => {
+      try {
+        const raw = await callGemini(prompt, imageDataUrl);
+        const parsed = parseAiJson(raw);
+        geminiResults = aiToResults(parsed, 'Gemini');
+      } catch(e){
+        console.error('Gemini error:', e);
+        errors.push('Gemini: ' + (e.message || e));
+      }
+    })());
+  }
+
+  if(state.grokKey){
+    tasks.push((async () => {
+      try {
+        const raw = await callGrok(prompt, imageDataUrl);
+        const parsed = parseAiJson(raw);
+        grokResults = aiToResults(parsed, 'Grok');
+      } catch(e){
+        console.error('Grok error:', e);
+        errors.push('Grok: ' + (e.message || e));
+      }
+    })());
+  }
+
+  if(tasks.length){
+    await Promise.all(tasks);
+  }
+
+  let results = null;
+  if(geminiResults && grokResults){
+    results = mergeAiResults(geminiResults, grokResults);
+    results._aiSource = 'Gemini + Grok';
+  } else if(geminiResults){
+    results = geminiResults;
+    results._aiSource = 'Gemini';
+  } else if(grokResults){
+    results = grokResults;
+    results._aiSource = 'Grok';
+  }
+
+  if(!results || !results.length){
+    if(state.mode === 'sym') results = computeSymptomResults();
+    else if(state.mode === 'obd') results = computeObdResults();
+    else results = computePhotoResults();
+    results = results || [];
+    results._aiSource = 'Local (fallback)';
+    results._aiErrors = errors;
+  } else if(errors.length){
+    results._aiErrors = errors; // parcial: una IA falló
+  }
+  return results;
+}
+
+
+function appendScanLog(msg){
+  const log = document.getElementById('scanLog');
+  if(log) log.innerHTML += `<div>&gt; ${msg}</div>`;
+}
+
+/* ANALYSIS */
+async function startAnalysis(){
+  if(state.mode==='sym'){
+    const text = document.getElementById('freeText').value.trim();
+    if(text.length<10){
+      alert('Describe con un poco más de detalle lo que le sucede al vehículo.');
+      return;
+    }
+    state.freeText = text;
+    state.selected = extractSymptomsFromText(text);
+  }
+  if(state.mode==='obd' && document.getElementById('obdCodes').value.trim()===''){
+    alert('Ingresa al menos un código OBD-II.');
+    return;
+  }
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById('screenScan').classList.add('active');
+  runScanAnimation();
+
+  try {
+    let results;
+    // refrescar key 
+    await ensureAiKeys();
+    if(state.geminiKey || state.grokKey){
+      results = await runAiDiagnosis(null);
+    } else {
+      appendScanLog('Sin API key — motor local');
+      await new Promise(r=>setTimeout(r, 1200));
+      results = state.mode==='sym' ? computeSymptomResults() : computeObdResults();
+      results._aiSource = 'Local';
+    }
+    state.lastResults = results;
+    renderResults(results);
+  } catch(e){
+    appendScanLog('Error: ' + e.message);
+    const fallback = state.mode==='sym' ? computeSymptomResults() : computeObdResults();
+    fallback._aiSource = 'Local (error IA)';
+    state.lastResults = fallback;
+    renderResults(fallback);
+  }
+  finishLoader();
+  await new Promise(r => setTimeout(r, 350));
+  document.getElementById('screenScan').classList.remove('active');
+  document.getElementById('screenResults').classList.add('active');
+}
+
+function computeSymptomResults(){
+  const selected = state.selected;
+  const scored = [];
+  Object.keys(CAUSES).forEach(key=>{
+    const c = CAUSES[key];
+    let matched = 0, total = 0, matchedCount = 0;
+    Object.keys(c.w).forEach(symId=>{
+      total += c.w[symId];
+      if(selected.has(symId)){ matched += c.w[symId]; matchedCount++; }
+    });
+    if(matchedCount>0){
+      const score = matched/total;
+      scored.push({key, cause:c, score, matchedCount});
+    }
+  });
+  scored.sort((a,b)=> b.score-a.score || b.matchedCount-a.matchedCount);
+  return scored.slice(0,6);
+}
+
+function computeObdResults(){
+  const raw = document.getElementById('obdCodes').value.toUpperCase();
+  const codes = raw.split(/[,\s]+/).map(c=>c.trim()).filter(Boolean);
+  const results = [];
+  const unknown = [];
+  const seen = new Set();
+  codes.forEach(code=>{
+    if(!/^[PBCU]\d{4}$/.test(code)){ unknown.push(code); return; }
+    const entry = OBD_DB[code];
+    if(!entry){ unknown.push(code); return; }
+    const key = entry.cause;
+    if(seen.has(key)){
+      // add code to existing
+      const r = results.find(r=>r.key===key);
+      r.codes.push(code);
+      return;
+    }
+    seen.add(key);
+    results.push({key, cause:CAUSES[key], score:1, codes:[code], titleFromDb:entry.title});
+  });
+  results.sort((a,b)=>b.score-a.score);
+  results._unknown = unknown;
+  return results;
+}
+
+/* SCAN ANIMATION */
+let _loaderTimer = null;
+let _loaderProgress = 0;
+
+function runScanAnimation(){
+  _loaderProgress = 0;
+  const fill = document.getElementById('loaderFill');
+  const pct = document.getElementById('loaderPct');
+  const label = document.getElementById('scanLabel');
+  if(fill) fill.style.width = '0%';
+  if(pct) pct.textContent = '0%';
+  if(label) label.textContent = 'Analizando…';
+  const log = document.getElementById('scanLog');
+  if(log) log.innerHTML = '';
+
+  if(_loaderTimer) clearInterval(_loaderTimer);
+  // Avanza suavemente hasta ~90%; el resto se completa al terminar el análisis
+  _loaderTimer = setInterval(() => {
+    if(_loaderProgress >= 90) return;
+    // más lento cerca del final
+    const step = _loaderProgress < 50 ? (2 + Math.random()*3) : (0.4 + Math.random()*1.2);
+    _loaderProgress = Math.min(90, _loaderProgress + step);
+    setLoaderProgress(_loaderProgress);
+  }, 280);
+}
+
+function setLoaderProgress(p){
+  _loaderProgress = Math.max(0, Math.min(100, p));
+  const fill = document.getElementById('loaderFill');
+  const pct = document.getElementById('loaderPct');
+  if(fill) fill.style.width = _loaderProgress.toFixed(0) + '%';
+  if(pct) pct.textContent = _loaderProgress.toFixed(0) + '%';
+}
+
+function finishLoader(){
+  if(_loaderTimer){ clearInterval(_loaderTimer); _loaderTimer = null; }
+  setLoaderProgress(100);
+  const label = document.getElementById('scanLabel');
+  if(label) label.textContent = 'Listo';
+}
+
+function appendScanLog(msg){
+  // Silencioso: la UI solo muestra la animación de carga
+}
+
+function escapeHtml(str){
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+/* RENDER RESULTS */
+const PHOTO_CAT_LABELS = {fuga:'Fuga de líquido', humo:'Humo del escape', oxido:'Corrosión / óxido', luz:'Luz del tablero'};
+
+function renderResults(results){
+  const veh = state.vehicle||{};
+  const vehStr = [veh.marca,veh.modelo,veh.anio].filter(Boolean).join(' ');
+  const modeLabel = state.mode==='sym' ? 'Descripción libre' : state.mode==='obd' ? 'Códigos OBD-II' : `Análisis de imagen${state.photoCategory ? ' · '+(PHOTO_CAT_LABELS[state.photoCategory]||state.photoCategory) : ''}`;
+  document.getElementById('summaryVeh').innerHTML = vehStr
+    ? `VEHÍCULO: <b>${vehStr}</b>${veh.km?' · '+veh.km+' km':''}`
+    : `MODO: ${modeLabel}`;
+
+  const detectedBox = document.getElementById('detectedBox');
+  if(state.mode==='sym' && state.selected && state.selected.size>0){
+    const chips = Array.from(state.selected).map(id=>{
+      const s = SYMPTOMS.find(x=>x.id===id);
+      return s ? `<span class="detected-chip">${s.label}</span>` : '';
+    }).join('');
+    detectedBox.innerHTML = `<div class="detected-box">
+      <div class="detected-title">Indicios detectados en tu descripción</div>
+      <div class="detected-chips">${chips}</div>
+      <div class="detected-quote">"${escapeHtml(state.freeText)}"</div>
+    </div>`;
+  } else if(state.mode==='foto'){
+    const thumb = state.photoDataUrl || state.photoDataUrlLuz;
+    const chip = state.photoSymptom ? SYMPTOMS.find(x=>x.id===state.photoSymptom) : null;
+    detectedBox.innerHTML = `<div class="detected-box">
+      <div class="detected-title">Resultado del análisis de imagen</div>
+      ${thumb?`<img class="result-photo-thumb" src="${thumb}" alt="Foto analizada">`:''}
+      ${chip?`<div class="detected-chips" style="margin-bottom:8px;"><span class="detected-chip">${chip.label}</span></div>`:''}
+      <div class="detected-quote">${escapeHtml(state.photoAnalysisNote||'')}</div>
+    </div>`;
+  } else {
+    detectedBox.innerHTML = '';
+  }
+
+  // Errores de IA: solo si se cayó a local o hubo fallos parciales relevantes
+  let aiErrorHtml = '';
+  if(results._aiErrors && results._aiErrors.length){
+    const fullyLocal = (results._aiSource || '').indexOf('Local') >= 0;
+    if(fullyLocal){
+      aiErrorHtml = `<div class="advisory-box" style="background:rgba(239,68,68,.08);border-color:rgba(239,68,68,.3);">
+      <div class="advisory-title" style="color:var(--err)">⚠ No se pudo conectar con la IA</div>
+      <p>${results._aiErrors.map(e=>escapeHtml(e)).join('<br>')}</p>
+      <p style="margin-top:8px;font-size:13px;color:var(--muted)">Se usó el motor local de respaldo. Revisa tus API keys de Gemini (aistudio.google.com) y/o Grok (console.x.ai).</p>
+    </div>`;
+    }
+    // si hubo resultado de al menos una IA, no mostrar error rojo (fallo parcial silencioso)
+  }
+
+    const advisoryHtml = results._advisory
+    ? `<div class="advisory-box"><div class="advisory-title">⚠ Nota del análisis visual</div><p>${escapeHtml(results._advisory)}</p></div>`
+    : '';
+
+  const list = document.getElementById('resultsList');
+  if(!results.length){
+    let unknownMsg = '';
+    if(results._unknown && results._unknown.length){
+      unknownMsg = `<p style="margin-top:10px;font-family:var(--font-m);font-size:13px;color:var(--text-dim);">Código(s) no reconocido(s): ${results._unknown.join(', ')}. Verifica el formato o consulta con un escáner profesional.</p>`;
+    }
+    const symHint = state.mode==='sym'
+      ? `<p style="margin-top:10px;font-size:14px;">No logramos identificar patrones conocidos en tu descripción. Intenta ser más específico: menciona ruidos, luces del tablero, olores o cuándo ocurre el problema (arranque, frenado, al acelerar, etc.).</p>`
+      : '';
+    const noMatchBlock = results._advisory ? '' : `<div class="no-match">No se encontraron coincidencias suficientes con la información proporcionada.${symHint}${unknownMsg}</div>`;
+    list.innerHTML = aiErrorHtml + advisoryHtml + noMatchBlock;
+    return;
+  }
+
+  let html = aiErrorHtml + advisoryHtml;
+  results.forEach((r,i)=>{
+    const c = r.cause;
+    const sev = SEV_META[c.sev];
+    const pct = Math.round(r.score*100);
+    const codesHtml = (r.codes||c.obd||[]).length
+      ? `<div class="result-codes">${(r.codes||c.obd).map(code=>`<span class="code-chip">${code}</span>`).join('')}</div>`
+      : '';
+    html += `
+    <div class="result-card" style="--sev-color:${sev.color}">
+      <div class="result-top">
+        <div>
+          <div class="result-rank">CANDIDATO #${i+1}</div>
+          <div class="result-title">${c.label}</div>
+          <div class="result-tags">
+            <span class="tag">${SYSTEMS[c.sys]}</span>
+            <span class="tag sev">${sev.label}</span>
+            <span class="tag">${c.diy?'DIY posible':'Requiere taller'}</span>
+          </div>
+        </div>
+      </div>
+      <div class="confidence-wrap">
+        <div class="confidence-label"><span>Confianza del diagnóstico</span><span>${pct}%</span></div>
+        <div class="confidence-track"><div class="confidence-fill" style="width:${pct}%"></div></div>
+      </div>
+      <div class="result-action"><b>Acción recomendada</b>${c.action}</div>
+      ${codesHtml}
+    </div>`;
+  });
+  list.innerHTML = html;
+}
+
+/* RESET */
+function resetApp(){
+  const keepEng = state.engine, keepG = state.geminiKey, keepX = state.grokKey;
+  state = { vehicle:{}, mode:null, selected:new Set(), lastResults:[], freeText:'',
+    photoCategory:null, photoDataUrl:null, photoDataUrlLuz:null, photoAnalysisNote:null,
+    photoSymptom:null, photoDirectCause:null, photoAdvisory:null,
+    engine: keepEng, geminiKey: keepG, grokKey: keepX };
+  document.getElementById('vMarca').value='';
+  document.getElementById('vModelo').value='';
+  document.getElementById('vAnio').value='';
+  document.getElementById('vKm').value='';
+  document.getElementById('obdCodes').value='';
+  document.getElementById('freeText').value='';
+  updateCharCount();
+  document.getElementById('modeCardSym').classList.remove('sel');
+  document.getElementById('modeCardObd').classList.remove('sel');
+  document.getElementById('modeCardFoto').classList.remove('sel');
+  document.getElementById('toStep2Btn').disabled = true;
+  document.getElementById('detectedBox').innerHTML='';
+  ['catFuga','catHumo','catOxido','catLuz'].forEach(id=>{ const el=document.getElementById(id); if(el) el.classList.remove('sel'); });
+  document.getElementById('photoUploadSub').style.display='none';
+  const pis = document.getElementById('photoIconSub');
+  if(pis) pis.style.display='none';
+  document.getElementById('previewWrap').style.display='none';
+  const list = document.getElementById('previewsList');
+  if(list){ list.innerHTML=''; list.style.display='none'; }
+  document.getElementById('photoInput').value='';
+  document.getElementById('analyzePhotoBtn').disabled = true;
+  state.photoDataUrls = [];
+  document.getElementById('screenResults').classList.remove('active');
+  goToStep(0);
+}
+
+/* REPORT DOWNLOAD */
+function downloadReport(){
+  const veh = state.vehicle||{};
+  const vehStr = [veh.marca,veh.modelo,veh.anio].filter(Boolean).join(' ') || 'No especificado';
+  const date = new Date().toLocaleString('es-MX');
+  let txt = `REPORTE DE DIAGNÓSTICO\n`;
+  txt += `Fecha: ${date}\n`;
+  txt += `Vehículo: ${vehStr}${veh.km?' | Kilometraje: '+veh.km:''}\n`;
+  txt += `Modo: ${state.mode==='sym'?'Descripción libre':state.mode==='foto'?'Análisis de imagen'+(state.photoCategory ? ' ('+(PHOTO_CAT_LABELS[state.photoCategory]||state.photoCategory)+')' : ''):'Códigos OBD-II'}\n`;
+  if(state.mode==='sym' && state.freeText){
+    txt += `Descripción del usuario: "${state.freeText}"\n`;
+  }
+  if(state.mode==='foto' && state.photoAnalysisNote){
+    txt += `Análisis de imagen: ${state.photoAnalysisNote}\n`;
+  }
+  txt += `${'-'.repeat(50)}\n\n`;
+  if(state.lastResults._advisory){
+    txt += `NOTA DEL ANÁLISIS VISUAL:\n${state.lastResults._advisory}\n\n`;
+  }
+  if(!state.lastResults.length){
+    if(!state.lastResults._advisory) txt += 'No se encontraron coincidencias suficientes.\n';
+  } else {
+    state.lastResults.forEach((r,i)=>{
+      const c = r.cause;
+      const pct = Math.round(r.score*100);
+      txt += `${i+1}. ${c.label}\n`;
+      txt += `   Sistema: ${SYSTEMS[c.sys]} | Severidad: ${SEV_META[c.sev].label} | Confianza: ${pct}%\n`;
+      txt += `   ${c.diy?'Reparación DIY posible':'Se recomienda taller especializado'}\n`;
+      if(r.codes||c.obd) txt += `   Códigos relacionados: ${(r.codes||c.obd).join(', ')}\n`;
+      txt += `   Acción recomendada: ${c.action}\n\n`;
+    });
+  }
+  txt += `${'-'.repeat(50)}\n`;
+  txt += `Nota: Diagnóstico asistido por IA / motor de reglas. No reemplaza la inspección de un técnico certificado.\n`;
+
+  const blob = new Blob([txt], {type:'text/plain;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `autodiag-reporte-${Date.now()}.txt`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+/* INIT */
+loadSavedKeys();
+goToStep(0);
+</script>
+</body>
+</html>
